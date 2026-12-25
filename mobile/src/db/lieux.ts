@@ -6,23 +6,32 @@ export type Lieu = {
   adresse: string;
   latitude: number;
   longitude: number;
+  icone: string | null;
 };
 
 let base: SQLite.SQLiteDatabase | null = null;
 
 async function ouvrirBase() {
   if (base) return base;
-  base = await SQLite.openDatabaseAsync("pasapas.db");
-  await base.execAsync(`
+  const db = await SQLite.openDatabaseAsync("pasapas.db");
+  await db.execAsync(`
     CREATE TABLE IF NOT EXISTS lieux (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       nom TEXT NOT NULL,
       adresse TEXT NOT NULL,
       latitude REAL NOT NULL,
-      longitude REAL NOT NULL
+      longitude REAL NOT NULL,
+      icone TEXT
     );
   `);
-  return base;
+  const colonnes = await db.getAllAsync<{ name: string }>(
+    "PRAGMA table_info(lieux)"
+  );
+  if (!colonnes.some((c) => c.name === "icone")) {
+    await db.execAsync("ALTER TABLE lieux ADD COLUMN icone TEXT");
+  }
+  base = db;
+  return db;
 }
 
 export async function listerLieux(): Promise<Lieu[]> {
@@ -34,12 +43,13 @@ export async function ajouterLieu(
   nom: string,
   adresse: string,
   latitude: number,
-  longitude: number
+  longitude: number,
+  icone: string | null = null
 ) {
   const db = await ouvrirBase();
   await db.runAsync(
-    "INSERT INTO lieux (nom, adresse, latitude, longitude) VALUES (?, ?, ?, ?)",
-    [nom, adresse, latitude, longitude]
+    "INSERT INTO lieux (nom, adresse, latitude, longitude, icone) VALUES (?, ?, ?, ?, ?)",
+    [nom, adresse, latitude, longitude, icone]
   );
 }
 

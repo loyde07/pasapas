@@ -2,6 +2,7 @@ import * as Speech from "expo-speech";
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { ajouterLieu, listerLieux, Lieu } from "../db/lieux";
+import { router } from "expo-router";
 
 export default function Accueil() {
   const [lieux, setLieux] = useState<Lieu[]>([]);
@@ -56,7 +57,22 @@ export default function Accueil() {
           Écouter
         </Text>
       </Pressable>
-
+              <Pressable
+        onPress={() => router.push("/lieux")}
+        accessibilityRole="button"
+        accessibilityLabel="Mes lieux"
+        style={{
+          backgroundColor: "#E91E63",
+          paddingVertical: 24,
+          paddingHorizontal: 48,
+          borderRadius: 24,
+        }}
+      >
+        <Text style={{ color: "#FFFFFF", fontSize: 28, fontWeight: "bold" }}>
+          Mes lieux
+        </Text>
+      </Pressable>
+      
       <Pressable
         onPress={ajouterMaison}
         style={{ padding: 16, borderWidth: 2, borderRadius: 16 }}
