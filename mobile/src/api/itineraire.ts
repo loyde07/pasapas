@@ -20,6 +20,7 @@ export type Etape = {
   versLat: number;
   versLon: number;
   distanceM: number | null;
+  reseau: string | null;
   ligne: string | null;
   direction: string | null;
   nbArrets: number | null;
@@ -46,15 +47,23 @@ function typeDuMode(mode: string): TypeEtape {
   return "autre";
 }
 
-// Les arrêts TEC s'écrivent « VERVIERS Théâtre » : on met « Verviers Théâtre ».
+// Les arrêts s'écrivent parfois en MAJUSCULES (« GARE DU NORD », « VERVIERS Théâtre »).
+// On met une majuscule au début de chaque mot : « Gare du Nord », « Verviers Théâtre ».
+const PETITS_MOTS = ["DU", "DE", "LA", "LE", "DES", "ET", "AU", "AUX", "EN"];
+
+function joliMot(mot: string): string {
+  if (mot.length < 2 || mot !== mot.toUpperCase() || !/[A-ZÀ-Ö]/.test(mot)) {
+    return mot;
+  }
+  if (PETITS_MOTS.includes(mot)) return mot.toLowerCase();
+  if (mot.length === 2) return mot; // « IC », « RER »… restent comme ça
+  return mot[0] + mot.slice(1).toLowerCase();
+}
+
 function joliNom(nom: string): string {
   return nom
     .split(" ")
-    .map((mot) =>
-      mot.length > 2 && mot === mot.toUpperCase() && /[A-ZÀ-Ö]/.test(mot)
-        ? mot[0] + mot.slice(1).toLowerCase()
-        : mot
-    )
+    .map((mot) => mot.split("-").map(joliMot).join("-"))
     .join(" ");
 }
 
@@ -62,6 +71,18 @@ function joliNom(nom: string): string {
 // on les garde tels quels pour les remplacer plus tard par les vrais noms.
 function nomLieu(nom: string): string {
   return nom === "START" || nom === "END" ? nom : joliNom(nom);
+}
+
+// Transitous donne l'exploitant dans agencyId : « NMBS/SNCB », « STIB/MIVB », « tec »…
+function nomReseau(leg: any): string | null {
+  const brut = String(leg.agencyId ?? leg.agencyName ?? "");
+  const minuscules = brut.toLowerCase();
+  if (minuscules === "") return null;
+  if (minuscules.includes("sncb") || minuscules.includes("nmbs")) return "SNCB";
+  if (minuscules.includes("stib") || minuscules.includes("mivb")) return "STIB";
+  if (minuscules.includes("tec")) return "TEC";
+  if (minuscules.includes("lijn")) return "De Lijn";
+  return String(leg.agencyName ?? brut);
 }
 
 function convertirEtape(leg: any): Etape {
@@ -83,6 +104,7 @@ function convertirEtape(leg: any): Etape {
     versLat: Number(leg.to.lat),
     versLon: Number(leg.to.lon),
     distanceM: leg.distance !== undefined ? Math.round(Number(leg.distance)) : null,
+    reseau: type === "marche" ? null : nomReseau(leg),
     ligne: type === "marche" ? null : String(leg.displayName ?? leg.routeShortName ?? ""),
     direction: leg.headsign ? joliNom(String(leg.headsign)) : null,
     nbArrets: type === "marche" ? null : (leg.intermediateStops ?? []).length + 1,
@@ -101,6 +123,19 @@ export function convertirReponse(donnees: any): Trajet[] {
     correspondances: Number(it.transfers ?? 0),
     etapes: (it.legs as any[]).map(convertirEtape),
   }));
+}
+
+export type Transport = { type: TypeEtape; reseau: string | null };
+
+// Les transports différents d'un trajet, dans l'ordre : train SNCB, tram STIB…
+export function transportsDuTrajet(t: Trajet): Transport[] {
+  const liste: Transport[] = [];
+  for (const e of t.etapes) {
+    if (e.type === "marche") continue;
+    const existe = liste.some((x) => x.type === e.type && x.reseau === e.reseau);
+    if (!existe) liste.push({ type: e.type, reseau: e.reseau });
+  }
+  return liste;
 }
 
 export async function chercherTrajets(

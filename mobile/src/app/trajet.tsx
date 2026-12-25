@@ -2,7 +2,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import * as Speech from "expo-speech";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { chercherTrajets, Etape, Trajet } from "../api/itineraire";
+import { chercherTrajets, Etape, Trajet, transportsDuTrajet } from "../api/itineraire";
 import { texteDuree, texteHeure } from "../api/heure";
 import { phraseDetail, phraseResume } from "../api/phrases";
 import { positionDuTelephone } from "../api/position";
@@ -148,8 +148,12 @@ export default function TrajetEcran() {
     dire(phraseDetail(trajets[choisi], destination.nom));
   }
 
-  function demarrer() {
-    dire("Le guidage arrive bientôt.");
+        function demarrer() {
+    if (choisi === null) return;
+    const transports = transportsDuTrajet(trajets[choisi])
+      .map((t) => t.type + ":" + (t.reseau ?? ""))
+      .join(",");
+    router.push({ pathname: "/rappels", params: { transports } });
   }
 
   return (
