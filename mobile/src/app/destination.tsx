@@ -78,7 +78,27 @@ export default function Destination() {
           ))}
         </ScrollView>
       )}
-
+              <View style={{ flexDirection: "row", gap: 16, marginHorizontal: 16, marginBottom: 8 }}>
+        <Pressable
+          onPress={() => router.push("/destination-adresse")}
+          accessibilityRole="button"
+          accessibilityLabel="Un autre endroit"
+          style={{ flex: 1, backgroundColor: "#FCE4EC", paddingVertical: 20, borderRadius: 20, alignItems: "center" }}
+        >
+          <Text style={{ fontSize: 44 }}>🔍</Text>
+          <Text style={{ fontSize: 18, fontWeight: "bold" }}>Un autre endroit</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => dire("Cette fonction arrive bientôt.")}
+          accessibilityRole="button"
+          accessibilityLabel="Dire où aller"
+          style={{ flex: 1, backgroundColor: "#E0E0E0", paddingVertical: 20, borderRadius: 20, alignItems: "center" }}
+        >
+          <Text style={{ fontSize: 44 }}>🎤</Text>
+          <Text style={{ fontSize: 18, fontWeight: "bold" }}>Dire</Text>
+        </Pressable>
+      </View>
+      
       {choisi !== null && (
         <Pressable
           onPress={confirmer}

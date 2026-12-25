@@ -7,6 +7,7 @@ export type Resultat = {
   libelle: string;
   latitude: number;
   longitude: number;
+  distanceKm: number | null;
 };
 
 function distanceKm(a: Position, b: Position): number {
@@ -20,6 +21,15 @@ function distanceKm(a: Position, b: Position): number {
       Math.cos(versRadians(b.latitude)) *
       Math.sin(dLon / 2) ** 2;
   return 2 * rayon * Math.asin(Math.sqrt(x));
+}
+
+export function texteDistance(km: number | null): string {
+  if (km === null) return "";
+  if (km < 1) {
+    return "à " + Math.max(50, Math.round((km * 1000) / 50) * 50) + " mètres";
+  }
+  const arrondi = km < 10 ? km.toFixed(1).replace(".", ",") : String(Math.round(km));
+  return "à " + arrondi + " kilomètres";
 }
 
 export async function chercherAdresses(
@@ -51,14 +61,18 @@ export async function chercherAdresses(
 
   const donnees: any[] = await reponse.json();
 
-  let resultats: Resultat[] = donnees.map((d) => ({
-    libelle: String(d.display_name).split(", ").slice(0, 3).join(", "),
-    latitude: parseFloat(d.lat),
-    longitude: parseFloat(d.lon),
-  }));
+  const resultats: Resultat[] = donnees.map((d) => {
+    const lieu = { latitude: parseFloat(d.lat), longitude: parseFloat(d.lon) };
+    return {
+      libelle: String(d.display_name).split(", ").slice(0, 3).join(", "),
+      latitude: lieu.latitude,
+      longitude: lieu.longitude,
+      distanceKm: position ? distanceKm(position, lieu) : null,
+    };
+  });
 
   if (position) {
-    resultats.sort((r1, r2) => distanceKm(position, r1) - distanceKm(position, r2));
+    resultats.sort((r1, r2) => (r1.distanceKm ?? 0) - (r2.distanceKm ?? 0));
   }
 
   return resultats.slice(0, 3);
