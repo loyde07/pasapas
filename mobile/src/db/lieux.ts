@@ -57,3 +57,8 @@ export async function supprimerLieu(id: number) {
   const db = await ouvrirBase();
   await db.runAsync("DELETE FROM lieux WHERE id = ?", [id]);
 }
+
+export async function trouverLieu(id: number): Promise<Lieu | null> {
+  const db = await ouvrirBase();
+  return db.getFirstAsync<Lieu>("SELECT * FROM lieux WHERE id = ?", [id]);
+}

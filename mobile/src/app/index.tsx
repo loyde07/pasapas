@@ -1,25 +1,30 @@
-import * as Speech from "expo-speech";
-import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import { ajouterLieu, listerLieux, Lieu } from "../db/lieux";
 import { router } from "expo-router";
+import * as Speech from "expo-speech";
+import { Pressable, Text, View } from "react-native";
+
+function GrosBouton(props: { emoji: string; texte: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={props.onPress}
+      accessibilityRole="button"
+      accessibilityLabel={props.texte}
+      style={{
+        backgroundColor: "#E91E63",
+        borderRadius: 28,
+        paddingVertical: 36,
+        alignItems: "center",
+        gap: 8,
+      }}
+    >
+      <Text style={{ fontSize: 72 }}>{props.emoji}</Text>
+      <Text style={{ color: "#FFFFFF", fontSize: 30, fontWeight: "bold" }}>
+        {props.texte}
+      </Text>
+    </Pressable>
+  );
+}
 
 export default function Accueil() {
-  const [lieux, setLieux] = useState<Lieu[]>([]);
-
-  async function recharger() {
-    setLieux(await listerLieux());
-  }
-
-  useEffect(() => {
-    recharger();
-  }, []);
-
-  async function ajouterMaison() {
-    await ajouterLieu("Maison", "Verviers", 50.5889, 5.8632);
-    await recharger();
-  }
-
   function parler() {
     Speech.stop();
     Speech.speak("Bonjour ! Je vais t'aider à prendre le bus.", {
@@ -31,61 +36,30 @@ export default function Accueil() {
     <View
       style={{
         flex: 1,
-        alignItems: "center",
         justifyContent: "center",
         backgroundColor: "#FFFFFF",
         padding: 24,
         gap: 24,
       }}
     >
-      <Text style={{ fontSize: 32, fontWeight: "bold", textAlign: "center" }}>
-        Bonjour !
-      </Text>
-
+      <GrosBouton
+        emoji="🚌"
+        texte="Aller quelque part"
+        onPress={() => router.push("/destination")}
+      />
+      <GrosBouton
+        emoji="⭐"
+        texte="Mes lieux"
+        onPress={() => router.push("/lieux")}
+      />
       <Pressable
         onPress={parler}
         accessibilityRole="button"
         accessibilityLabel="Écouter"
-        style={{
-          backgroundColor: "#E91E63",
-          paddingVertical: 24,
-          paddingHorizontal: 48,
-          borderRadius: 24,
-        }}
+        style={{ alignItems: "center", padding: 12 }}
       >
-        <Text style={{ color: "#FFFFFF", fontSize: 28, fontWeight: "bold" }}>
-          Écouter
-        </Text>
+        <Text style={{ fontSize: 40 }}>🔊</Text>
       </Pressable>
-              <Pressable
-        onPress={() => router.push("/lieux")}
-        accessibilityRole="button"
-        accessibilityLabel="Mes lieux"
-        style={{
-          backgroundColor: "#E91E63",
-          paddingVertical: 24,
-          paddingHorizontal: 48,
-          borderRadius: 24,
-        }}
-      >
-        <Text style={{ color: "#FFFFFF", fontSize: 28, fontWeight: "bold" }}>
-          Mes lieux
-        </Text>
-      </Pressable>
-      
-      <Pressable
-        onPress={ajouterMaison}
-        style={{ padding: 16, borderWidth: 2, borderRadius: 16 }}
-      >
-        <Text style={{ fontSize: 20 }}>Test : ajouter Maison</Text>
-      </Pressable>
-
-      <Text style={{ fontSize: 20 }}>Lieux enregistrés : {lieux.length}</Text>
-      {lieux.map((l) => (
-        <Text key={l.id} style={{ fontSize: 20 }}>
-          {l.nom} ({l.adresse})
-        </Text>
-      ))}
     </View>
   );
 }
