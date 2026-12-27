@@ -1,9 +1,8 @@
 import { router, Stack, useFocusEffect } from "expo-router";
-import * as Speech from "expo-speech";
 import { useCallback, useState } from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { trouverImage } from "../constantes/images";
-import { Lieu, listerLieux, supprimerLieu } from "../db/lieux";
+import { Lieu, listerLieux } from "../db/lieux";
 
 export default function MesLieux() {
   const [lieux, setLieux] = useState<Lieu[]>([]);
@@ -13,25 +12,6 @@ export default function MesLieux() {
   }, []);
 
   useFocusEffect(recharger);
-
-  function ecouter(nom: string) {
-    Speech.stop();
-    Speech.speak(nom, { language: "fr-FR" });
-  }
-
-  function demanderSuppression(lieu: Lieu) {
-    Alert.alert("Supprimer ce lieu ?", lieu.nom, [
-      { text: "Non", style: "cancel" },
-      {
-        text: "Oui, supprimer",
-        style: "destructive",
-        onPress: async () => {
-          await supprimerLieu(lieu.id);
-          recharger();
-        },
-      },
-    ]);
-  }
 
   return (
     <View style={{ flex: 1, backgroundColor: "#FFFFFF" }}>
@@ -48,10 +28,9 @@ export default function MesLieux() {
           {lieux.map((l) => (
             <Pressable
               key={l.id}
-              onPress={() => ecouter(l.nom)}
-              onLongPress={() => demanderSuppression(l)}
+              onPress={() => router.push({ pathname: "/lieu-fiche", params: { id: String(l.id) } })}
               accessibilityRole="button"
-              accessibilityLabel={`Écouter : ${l.nom}`}
+              accessibilityLabel={`Ouvrir : ${l.nom}`}
               style={{
                 backgroundColor: "#FCE4EC",
                 padding: 20,

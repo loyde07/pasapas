@@ -3,8 +3,10 @@ import { router, Stack } from "expo-router";
 import * as Speech from "expo-speech";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { adresseDepuisPosition, ADRESSE_INCONNUE } from "../api/adresses";
 import { IMAGES_LIEUX, ImageLieu } from "../constantes/images";
-import { ajouterLieu } from "../db/lieux";
+import EcranDoublon from "../composants/EcranDoublon";
+import { ajouterLieu, Lieu, NouveauLieu, supprimerLieu, trouverDoublon } from "../db/lieux";
 
 function dire(texte: string) {
   Speech.stop();
@@ -15,11 +17,19 @@ export default function LieuIci() {
   const [choix, setChoix] = useState<ImageLieu | null>(null);
   const [message, setMessage] = useState("");
   const [enCours, setEnCours] = useState(false);
+  const [attente, setAttente] = useState<{ nouveau: NouveauLieu; ancien: Lieu } | null>(null);
 
   function choisir(image: ImageLieu) {
     setChoix(image);
     setMessage("");
     dire(image.nom);
+  }
+
+  async function sauver(n: NouveauLieu, aSupprimer: Lieu | null) {
+    if (aSupprimer) await supprimerLieu(aSupprimer.id);
+    await ajouterLieu(n.nom, n.adresse, n.latitude, n.longitude, n.icone);
+    dire("Lieu enregistré : " + n.nom);
+    router.navigate("/lieux");
   }
 
   async function enregistrer() {
@@ -40,19 +50,42 @@ export default function LieuIci() {
       const position = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.High,
       });
-      await ajouterLieu(
-        choix.nom,
-        "Position enregistrée sur place",
-        position.coords.latitude,
-        position.coords.longitude,
-        choix.id
-      );
-      dire("Lieu enregistré : " + choix.nom);
-      router.navigate("/lieux");
+      const adresse =
+        (await adresseDepuisPosition({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        })) ?? ADRESSE_INCONNUE;
+      const nouveau: NouveauLieu = {
+        nom: choix.nom,
+        adresse,
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        icone: choix.id,
+      };
+      const ancien = await trouverDoublon(nouveau.nom);
+      if (ancien) {
+        setAttente({ nouveau, ancien });
+      } else {
+        await sauver(nouveau, null);
+      }
     } catch (e) {
       setMessage("Problème : " + String(e));
     }
     setEnCours(false);
+  }
+
+  if (attente) {
+    return (
+      <EcranDoublon
+        ancien={attente.ancien}
+        onRemplacer={() => sauver(attente.nouveau, attente.ancien)}
+        onGarderLesDeux={() => sauver(attente.nouveau, null)}
+        onAnnuler={() => {
+          setAttente(null);
+          dire("D'accord, je n'enregistre rien.");
+        }}
+      />
+    );
   }
 
   return (
