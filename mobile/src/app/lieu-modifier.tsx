@@ -3,8 +3,9 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import * as Speech from "expo-speech";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { ADRESSE_INCONNUE, chercherAdresses, Position, Resultat } from "../api/adresses";
+import { ADRESSE_INCONNUE, adresseParlee, chercherAdresses, Position, Resultat } from "../api/adresses";
 import { IMAGES_LIEUX } from "../constantes/images";
+import BoutonMicro from "../composants/BoutonMicro";
 import EcranDoublon from "../composants/EcranDoublon";
 import { Lieu, modifierLieu, NouveauLieu, supprimerLieu, trouverDoublon, trouverLieu } from "../db/lieux";
 
@@ -50,8 +51,10 @@ export default function LieuModifier() {
     };
   }, [id]);
 
-  async function chercher() {
-    if (adresse.trim() === "") {
+  // « voix » = l'adresse dite à voix haute ; « autres » = les autres façons dont le téléphone l'a comprise
+  async function chercher(voix?: string, autres: string[] = []) {
+    const recherche = voix ?? adresse;
+    if (recherche.trim() === "") {
       setMessage("Écris une adresse");
       return;
     }
@@ -61,11 +64,29 @@ export default function LieuModifier() {
     setResultats(null);
     try {
       const position = await positionDuTelephone();
-      const liste = await chercherAdresses(adresse, position);
+      let liste = await chercherAdresses(recherche, position);
+      // Rien trouvé avec la première façon de comprendre : on essaie les autres
+      if (voix !== undefined && liste.length === 0) {
+        for (const autre of autres) {
+          liste = await chercherAdresses(autre, position);
+          if (liste.length > 0) break;
+        }
+      }
       setResultats(liste);
       if (liste.length === 0) {
         setMessage("Adresse introuvable. Essaie avec la rue et la ville.");
         dire("Aucun lieu trouvé.");
+      } else if (voix !== undefined) {
+        // Adresse dite à voix haute : on choisit la première et on la lit
+        setChoisi(liste[0]);
+        dire(
+          "J'ai trouvé " +
+            liste.length +
+            (liste.length > 1 ? " adresses" : " adresse") +
+            ". La première est : " +
+            adresseParlee(liste[0].libelle) +
+            ". Touche celle qui convient, puis enregistrer."
+        );
       } else {
         dire(
           liste.length === 1
@@ -149,6 +170,14 @@ export default function LieuModifier() {
 
       <Text style={{ fontSize: 24, fontWeight: "bold" }}>Nom du lieu</Text>
       <TextInput value={nom} onChangeText={setNom} placeholder="Maison" style={champ} />
+      <BoutonMicro
+        petit="Dire le nom"
+        invite="Dis le nouveau nom du lieu."
+        onTexte={(dit) => {
+          setNom(dit);
+          dire("Le nom est : " + dit);
+        }}
+      />
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
         {IMAGES_LIEUX.map((i) => (
@@ -174,6 +203,14 @@ export default function LieuModifier() {
       </View>
 
       <Text style={{ fontSize: 24, fontWeight: "bold" }}>Adresse</Text>
+      <BoutonMicro
+        petit="Dire l'adresse"
+        invite="Dis la nouvelle adresse. Par exemple : rue de la gare, Verviers."
+        onTexte={(dit, autres) => {
+          setAdresse(dit);
+          chercher(dit, autres);
+        }}
+      />
       <TextInput
         value={adresse}
         onChangeText={(t) => {
@@ -185,7 +222,7 @@ export default function LieuModifier() {
       />
 
       <Pressable
-        onPress={chercher}
+        onPress={() => chercher()}
         disabled={enCours}
         accessibilityRole="button"
         accessibilityLabel="Chercher cette adresse"
