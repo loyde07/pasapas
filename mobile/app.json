@@ -34,7 +34,24 @@
           "imageWidth": 76
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-location",
+        {
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "locationAlwaysAndWhenInUsePermission": "L'application a besoin de ta position pour t'aider pendant le trajet, même quand l'écran est éteint."
+        }
+      ],
+      "expo-notifications",
+            [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "L'application utilise le micro pour que tu puisses dire où tu veux aller.",
+          "speechRecognitionPermission": "L'application comprend ta voix pour trouver le lieu que tu dis."
+        }
+      ],
+      "@maplibre/maplibre-react-native"
     ],
     "experiments": {
       "typedRoutes": true,
