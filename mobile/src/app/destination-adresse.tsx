@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { chercherAdresses, Resultat, texteDistance } from "../api/adresses";
 import { positionDuTelephone } from "../api/position";
+import BoutonMicro from "../composants/BoutonMicro";
 
 function dire(texte: string) {
   Speech.stop();
@@ -25,8 +26,9 @@ export default function DestinationAdresse() {
   const [message, setMessage] = useState("");
   const [enCours, setEnCours] = useState(false);
 
-  async function chercher() {
-    if (texte.trim() === "") {
+  async function chercher(voix?: string, autres: string[] = []) {
+    const recherche = voix ?? texte;
+    if (recherche.trim() === "") {
       setMessage("Écris un lieu ou une adresse");
       return;
     }
@@ -36,7 +38,22 @@ export default function DestinationAdresse() {
     setResultats(null);
     try {
       const position = await positionDuTelephone();
-      const liste = await chercherAdresses(texte, position);
+      let liste = await chercherAdresses(recherche, position);
+      // Rien trouvé avec la première façon de comprendre : on essaie les autres
+      if (voix !== undefined && liste.length === 0) {
+        for (const autre of autres) {
+          liste = await chercherAdresses(autre, position);
+          if (liste.length > 0) break;
+        }
+      }
+      // Recherche par la voix : on propose tout de suite le premier lieu, à confirmer
+      if (voix !== undefined && liste.length > 0) {
+        setChoisi(liste[0]);
+        setResultats(liste);
+        dire("Tu veux aller à " + liste[0].libelle + " ? Touche oui ou non.");
+        setEnCours(false);
+        return;
+      }
       setResultats(liste);
       if (liste.length === 0) {
         dire("Je n'ai rien trouvé. Essaie encore.");
@@ -54,6 +71,16 @@ export default function DestinationAdresse() {
   function choisirResultat(r: Resultat) {
     setChoisi(r);
     dire(r.libelle + ", " + texteDistance(r.distanceKm));
+  }
+
+  function surTexteDit(dit: string, autres: string[]) {
+    setTexte(dit);
+    chercher(dit, autres);
+  }
+
+  function refuser() {
+    setChoisi(null);
+    dire("D'accord. Dis-moi encore où tu veux aller.");
   }
 
   function confirmer() {
@@ -123,34 +150,51 @@ export default function DestinationAdresse() {
         }}
       >
         {choisi !== null && (
-          <Pressable
-            onPress={confirmer}
-            accessibilityRole="button"
-            accessibilityLabel="Confirmer"
-            style={{
-              backgroundColor: "#2E7D32",
-              paddingVertical: 20,
-              borderRadius: 24,
-              alignItems: "center",
-            }}
-          >
-            <Text style={{ color: "#FFFFFF", fontSize: 28, fontWeight: "bold" }}>
-              ✔ Oui, on y va
-            </Text>
-          </Pressable>
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            <Pressable
+              onPress={refuser}
+              accessibilityRole="button"
+              accessibilityLabel="Non"
+              style={{
+                flex: 1,
+                backgroundColor: "#757575",
+                paddingVertical: 20,
+                borderRadius: 24,
+                alignItems: "center",
+              }}
+            >
+              <Text style={{ color: "#FFFFFF", fontSize: 28, fontWeight: "bold" }}>✖ Non</Text>
+            </Pressable>
+            <Pressable
+              onPress={confirmer}
+              accessibilityRole="button"
+              accessibilityLabel="Oui, on y va"
+              style={{
+                flex: 2,
+                backgroundColor: "#2E7D32",
+                paddingVertical: 20,
+                borderRadius: 24,
+                alignItems: "center",
+              }}
+            >
+              <Text style={{ color: "#FFFFFF", fontSize: 28, fontWeight: "bold" }}>✔ Oui, on y va</Text>
+            </Pressable>
+          </View>
         )}
+
+        <BoutonMicro invite="Dis le nom du lieu où tu veux aller." onTexte={surTexteDit} />
 
         <TextInput
           value={texte}
           onChangeText={setTexte}
           placeholder="Nom du lieu ou adresse"
           returnKeyType="search"
-          onSubmitEditing={chercher}
+          onSubmitEditing={() => chercher()}
           style={{ borderWidth: 2, borderRadius: 16, padding: 16, fontSize: 24 }}
         />
 
         <Pressable
-          onPress={chercher}
+          onPress={() => chercher()}
           disabled={enCours}
           accessibilityRole="button"
           accessibilityLabel="Chercher"

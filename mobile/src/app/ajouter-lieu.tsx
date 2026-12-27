@@ -1,6 +1,7 @@
 import { router, Stack } from "expo-router";
 import * as Speech from "expo-speech";
 import { Pressable, ScrollView, Text } from "react-native";
+import { voixDisponible } from "../voix/ecoute";
 
 function GrosBouton(props: {
   emoji: string;
@@ -37,11 +38,15 @@ export default function AjouterLieu() {
 
       <GrosBouton
         emoji="🎤"
-        texte="Dire l'adresse"
-        grise
+        texte="Avec ma voix"
+        grise={!voixDisponible}
         onPress={() => {
+          if (voixDisponible) {
+            router.push({ pathname: "/lieu-adresse", params: { parler: "1" } });
+            return;
+          }
           Speech.stop();
-          Speech.speak("Cette fonction arrive bientôt.", { language: "fr-FR" });
+          Speech.speak("Le micro n'est pas disponible sur ce téléphone.", { language: "fr-FR" });
         }}
       />
       <GrosBouton

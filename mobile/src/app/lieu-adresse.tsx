@@ -1,11 +1,14 @@
 import * as Location from "expo-location";
-import { router, Stack } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import * as Speech from "expo-speech";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { chercherAdresses, Position, Resultat } from "../api/adresses";
+import { chercherAdresses, Position, Resultat, texteDistance } from "../api/adresses";
 import { IMAGES_LIEUX, ImageLieu } from "../constantes/images";
-import { ajouterLieu } from "../db/lieux";
+import BoutonMicro from "../composants/BoutonMicro";
+import { parler as parlerEtAttendre } from "../voix/ecoute";
+import EcranDoublon from "../composants/EcranDoublon";
+import { ajouterLieu, Lieu, NouveauLieu, supprimerLieu, trouverDoublon } from "../db/lieux";
 
 function dire(texte: string) {
   Speech.stop();
@@ -26,6 +29,10 @@ async function positionDuTelephone(): Promise<Position | undefined> {
 }
 
 export default function LieuAdresse() {
+  const { parler } = useLocalSearchParams<{ parler?: string }>();
+  const modeVoix = parler === "1";
+  const [aConfirmer, setAConfirmer] = useState(false);
+  const [lancerAdresse, setLancerAdresse] = useState(0);
   const [nom, setNom] = useState("");
   const [adresse, setAdresse] = useState("");
   const [image, setImage] = useState<ImageLieu | null>(null);
@@ -33,9 +40,20 @@ export default function LieuAdresse() {
   const [choisi, setChoisi] = useState<Resultat | null>(null);
   const [message, setMessage] = useState("");
   const [enCours, setEnCours] = useState(false);
+  const [attente, setAttente] = useState<{ nouveau: NouveauLieu; ancien: Lieu } | null>(null);
 
-  async function chercher() {
-    if (adresse.trim() === "") {
+  // Mode « avec ma voix » : on commence par l'image ou le nom, puis l'adresse
+  useEffect(() => {
+    if (modeVoix) dire("Choisis une image, ou dis le nom du lieu.");
+    return () => {
+      Speech.stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function chercher(voix?: string, autres: string[] = []) {
+    const recherche = voix ?? adresse;
+    if (recherche.trim() === "") {
       setMessage("Écris une adresse");
       return;
     }
@@ -45,7 +63,23 @@ export default function LieuAdresse() {
     setResultats(null);
     try {
       const position = await positionDuTelephone();
-      const liste = await chercherAdresses(adresse, position);
+      let liste = await chercherAdresses(recherche, position);
+      // Rien trouvé avec la première façon de comprendre : on essaie les autres
+      if (voix !== undefined && liste.length === 0) {
+        for (const autre of autres) {
+          liste = await chercherAdresses(autre, position);
+          if (liste.length > 0) break;
+        }
+      }
+      // Adresse dite à voix haute : on propose la première, à confirmer
+      if (voix !== undefined && liste.length > 0) {
+        setResultats(liste);
+        setChoisi(liste[0]);
+        setAConfirmer(true);
+        dire("J'ai trouvé " + liste.length + (liste.length > 1 ? " adresses" : " adresse") + ". La première est : " + liste[0].libelle + ". Touche celle qui convient, puis oui.");
+        setEnCours(false);
+        return;
+      }
       setResultats(liste);
       if (liste.length === 0) {
         setMessage("Adresse introuvable. Essaie avec la rue et la ville.");
@@ -61,9 +95,42 @@ export default function LieuAdresse() {
     setEnCours(false);
   }
 
+  function surAdresseDite(dit: string, autres: string[]) {
+    setAdresse(dit);
+    chercher(dit, autres);
+  }
+
+  async function surNomDit(dit: string) {
+    setNom(dit);
+    if (modeVoix && choisi === null) {
+      // Le nom est donné : on passe à l'adresse
+      await parlerEtAttendre("Le nom est : " + dit + ".");
+      setLancerAdresse((n) => n + 1);
+    } else {
+      dire("Le nom est : " + dit);
+    }
+  }
+
+  async function surImageChoisie(i: ImageLieu) {
+    setImage(i);
+    if (modeVoix && choisi === null) {
+      await parlerEtAttendre(i.nom + ".");
+      setLancerAdresse((n) => n + 1);
+    } else {
+      dire(i.nom);
+    }
+  }
+
   function choisirResultat(r: Resultat) {
     setChoisi(r);
     dire(r.libelle);
+  }
+
+  async function sauver(n: NouveauLieu, aSupprimer: Lieu | null) {
+    if (aSupprimer) await supprimerLieu(aSupprimer.id);
+    await ajouterLieu(n.nom, n.adresse, n.latitude, n.longitude, n.icone);
+    dire("Lieu enregistré : " + n.nom);
+    router.navigate("/lieux");
   }
 
   async function enregistrer() {
@@ -75,15 +142,19 @@ export default function LieuAdresse() {
       return;
     }
     try {
-      await ajouterLieu(
-        nomFinal,
-        choisi.libelle,
-        choisi.latitude,
-        choisi.longitude,
-        image?.id ?? null
-      );
-      dire("Lieu enregistré : " + nomFinal);
-      router.navigate("/lieux");
+      const nouveau: NouveauLieu = {
+        nom: nomFinal,
+        adresse: choisi.libelle,
+        latitude: choisi.latitude,
+        longitude: choisi.longitude,
+        icone: image?.id ?? null,
+      };
+      const ancien = await trouverDoublon(nomFinal);
+      if (ancien) {
+        setAttente({ nouveau, ancien });
+      } else {
+        await sauver(nouveau, null);
+      }
     } catch (e) {
       setMessage("Problème : " + String(e));
     }
@@ -96,13 +167,97 @@ export default function LieuAdresse() {
     fontSize: 24,
   } as const;
 
+  if (aConfirmer && choisi !== null) {
+    return (
+      <View style={{ flex: 1, backgroundColor: "#E3F2FD" }}>
+        <Stack.Screen options={{ title: "C'est bien cette adresse ?" }} />
+
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+          <Text style={{ fontSize: 24, fontWeight: "bold", textAlign: "center" }}>
+            J'ai trouvé {resultats?.length ?? 1} {(resultats?.length ?? 1) > 1 ? "adresses" : "adresse"}.
+            Touche celle qui convient.
+          </Text>
+
+          {resultats?.map((r, index) => (
+            <Pressable
+              key={index}
+              onPress={() => {
+                setChoisi(r);
+                dire(r.libelle + (r.distanceKm !== null ? ", " + texteDistance(r.distanceKm) : ""));
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={r.libelle}
+              style={{
+                padding: 18,
+                borderRadius: 20,
+                borderWidth: 5,
+                borderColor: choisi === r ? "#2E7D32" : "#BBDEFB",
+                backgroundColor: choisi === r ? "#E8F5E9" : "#FFFFFF",
+                gap: 6,
+              }}
+            >
+              <Text style={{ fontSize: 22, fontWeight: "bold" }}>
+                {choisi === r ? "✔ " : ""}📍 🔊 {r.libelle}
+              </Text>
+              {r.distanceKm !== null && (
+                <Text style={{ fontSize: 20 }}>{texteDistance(r.distanceKm)}</Text>
+              )}
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        <View style={{ flexDirection: "row", gap: 12, padding: 16, borderTopWidth: 1, borderColor: "#BBDEFB" }}>
+          <Pressable
+            onPress={() => {
+              setAConfirmer(false);
+              setChoisi(null);
+              if (modeVoix) setTimeout(() => setLancerAdresse((n) => n + 1), 500);
+              else dire("D'accord. Dis l'adresse encore une fois.");
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Non, redire l'adresse"
+            style={{ flex: 1, backgroundColor: "#757575", paddingVertical: 22, borderRadius: 24, alignItems: "center" }}
+          >
+            <Text style={{ color: "#FFFFFF", fontSize: 26, fontWeight: "bold" }}>✖ Non</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setAConfirmer(false);
+              if (nom.trim() !== "" || image !== null) dire("Parfait. Touche enregistrer.");
+              else dire("Bien. Choisis une image, ou dis le nom du lieu.");
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Oui, c'est celle-ci"
+            style={{ flex: 2, backgroundColor: "#2E7D32", paddingVertical: 22, borderRadius: 24, alignItems: "center" }}
+          >
+            <Text style={{ color: "#FFFFFF", fontSize: 26, fontWeight: "bold" }}>✔ Oui, celle-ci</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  if (attente) {
+    return (
+      <EcranDoublon
+        ancien={attente.ancien}
+        onRemplacer={() => sauver(attente.nouveau, attente.ancien)}
+        onGarderLesDeux={() => sauver(attente.nouveau, null)}
+        onAnnuler={() => {
+          setAttente(null);
+          dire("D'accord, je n'enregistre rien.");
+        }}
+      />
+    );
+  }
+
   return (
     <ScrollView
       contentContainerStyle={{ padding: 24, gap: 16 }}
       keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: "#FFFFFF" }}
     >
-      <Stack.Screen options={{ title: "Écrire l'adresse" }} />
+      <Stack.Screen options={{ title: modeVoix ? "Ajouter un lieu" : "Écrire l'adresse" }} />
 
       <Text style={{ fontSize: 24, fontWeight: "bold" }}>Nom du lieu</Text>
       <TextInput
@@ -111,15 +266,13 @@ export default function LieuAdresse() {
         placeholder="Maison"
         style={champ}
       />
+      <BoutonMicro petit="Dire le nom" invite="Dis le nom du lieu." onTexte={surNomDit} />
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
         {IMAGES_LIEUX.map((i) => (
           <Pressable
             key={i.id}
-            onPress={() => {
-              setImage(i);
-              dire(i.nom);
-            }}
+            onPress={() => surImageChoisie(i)}
             accessibilityRole="button"
             accessibilityLabel={i.nom}
             style={{
@@ -136,6 +289,12 @@ export default function LieuAdresse() {
       </View>
 
       <Text style={{ fontSize: 24, fontWeight: "bold" }}>Adresse</Text>
+      <BoutonMicro
+        petit="Dire l'adresse"
+        invite="Dis l'adresse. Par exemple : rue de la gare, Verviers."
+        onTexte={surAdresseDite}
+        lancer={lancerAdresse}
+      />
       <TextInput
         value={adresse}
         onChangeText={setAdresse}
@@ -144,7 +303,7 @@ export default function LieuAdresse() {
       />
 
       <Pressable
-        onPress={chercher}
+        onPress={() => chercher()}
         disabled={enCours}
         accessibilityRole="button"
         accessibilityLabel="Chercher"
