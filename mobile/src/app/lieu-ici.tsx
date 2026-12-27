@@ -1,12 +1,14 @@
 import * as Location from "expo-location";
 import { router, Stack } from "expo-router";
 import * as Speech from "expo-speech";
-import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { adresseDepuisPosition, ADRESSE_INCONNUE } from "../api/adresses";
 import { IMAGES_LIEUX, ImageLieu } from "../constantes/images";
+import BoutonMicro from "../composants/BoutonMicro";
 import EcranDoublon from "../composants/EcranDoublon";
 import { ajouterLieu, Lieu, NouveauLieu, supprimerLieu, trouverDoublon } from "../db/lieux";
+import { voixDisponible } from "../voix/ecoute";
 
 function dire(texte: string) {
   Speech.stop();
@@ -14,10 +16,22 @@ function dire(texte: string) {
 }
 
 export default function LieuIci() {
+  const [nom, setNom] = useState("");
   const [choix, setChoix] = useState<ImageLieu | null>(null);
   const [message, setMessage] = useState("");
   const [enCours, setEnCours] = useState(false);
   const [attente, setAttente] = useState<{ nouveau: NouveauLieu; ancien: Lieu } | null>(null);
+
+  useEffect(() => {
+    dire(
+      voixDisponible
+        ? "Choisis une image, ou dis le nom du lieu. Puis touche Je suis ici."
+        : "Choisis une image, ou écris le nom du lieu. Puis touche Je suis ici."
+    );
+    return () => {
+      Speech.stop();
+    };
+  }, []);
 
   function choisir(image: ImageLieu) {
     setChoix(image);
@@ -33,9 +47,11 @@ export default function LieuIci() {
   }
 
   async function enregistrer() {
-    if (choix === null) {
-      setMessage("Choisis une image");
-      dire("Choisis d'abord une image.");
+    // Le nom écrit ou dit passe avant ; sinon on prend le nom de l'image
+    const nomFinal = nom.trim() !== "" ? nom.trim() : choix?.nom ?? "";
+    if (nomFinal === "") {
+      setMessage("Choisis une image ou donne un nom");
+      dire("Choisis une image, ou donne un nom.");
       return;
     }
     setEnCours(true);
@@ -56,11 +72,11 @@ export default function LieuIci() {
           longitude: position.coords.longitude,
         })) ?? ADRESSE_INCONNUE;
       const nouveau: NouveauLieu = {
-        nom: choix.nom,
+        nom: nomFinal,
         adresse,
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
-        icone: choix.id,
+        icone: choix ? choix.id : null,
       };
       const ancien = await trouverDoublon(nouveau.nom);
       if (ancien) {
@@ -88,12 +104,35 @@ export default function LieuIci() {
     );
   }
 
+  const champ = { borderWidth: 2, borderRadius: 16, padding: 16, fontSize: 24 } as const;
+
   return (
     <ScrollView
-      contentContainerStyle={{ padding: 24, gap: 20 }}
+      contentContainerStyle={{ padding: 24, gap: 16 }}
+      keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: "#FFFFFF" }}
     >
       <Stack.Screen options={{ title: "Je suis ici" }} />
+
+      <Text style={{ fontSize: 24, fontWeight: "bold" }}>Nom du lieu</Text>
+      <TextInput
+        value={nom}
+        onChangeText={(t) => {
+          setNom(t);
+          setMessage("");
+        }}
+        placeholder="Maison"
+        style={champ}
+      />
+      <BoutonMicro
+        petit="Dire le nom"
+        invite="Dis le nom du lieu."
+        onTexte={(dit) => {
+          setNom(dit);
+          setMessage("");
+          dire("Le nom est : " + dit);
+        }}
+      />
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
         {IMAGES_LIEUX.map((image) => (
