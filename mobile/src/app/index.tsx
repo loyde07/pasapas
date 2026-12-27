@@ -102,7 +102,7 @@ export default function Accueil() {
       >
         <PetitBouton emoji="🔊" texte="Écouter" onPress={parler} />
         <PetitBouton emoji="👤" texte="Mes proches" onPress={() => router.push("/contact")} />
-        <PetitBouton emoji="🧪" texte="Test" onPress={() => router.push("/test-suivi")} />
+        <PetitBouton emoji="🧪" texte="Test" onPress={() => router.push("/carte-test")} />
       </View>
     </View>
   );
