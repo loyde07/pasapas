@@ -130,8 +130,9 @@ export default function Rappels() {
     dire(phraseAide());
   }
 
-  function partir() {
-    dire("Le guidage arrive bientôt.");
+    function partir() {
+    Speech.stop();
+    router.push("/guidage");
   }
 
   return (

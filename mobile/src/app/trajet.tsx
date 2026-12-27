@@ -9,6 +9,7 @@ import { positionDuTelephone } from "../api/position";
 import { HEURE_TEST } from "../config";
 import { trouverImage } from "../constantes/images";
 import { trouverLieu } from "../db/lieux";
+import { choisirTrajet } from "../guidage/trajetEnCours";
 
 type Etat = "chargement" | "recherche" | "resultats" | "aucun" | "erreur" | "sans-position";
 
@@ -148,11 +149,22 @@ export default function TrajetEcran() {
     dire(phraseDetail(trajets[choisi], destination.nom));
   }
 
-        function demarrer() {
-    if (choisi === null) return;
+    function toutVoir() {
+    if (choisi === null || destination === null) return;
+    choisirTrajet(trajets[choisi], destination.nom);
+    router.push("/trajet-detail");
+  }
+
+          function demarrer() {
+    if (choisi === null || destination === null) return;
     const transports = transportsDuTrajet(trajets[choisi])
       .map((t) => t.type + ":" + (t.reseau ?? ""))
       .join(",");
+    choisirTrajet(trajets[choisi], destination.nom);
+        if (transports === "") {
+      router.push("/guidage"); // à pied seulement : pas de rappel de ticket
+      return;
+    }
     router.push({ pathname: "/rappels", params: { transports } });
   }
 
@@ -277,10 +289,11 @@ export default function TrajetEcran() {
         </ScrollView>
       )}
 
-      <View style={{ flexDirection: "row", gap: 12, padding: 16, borderTopWidth: 1, borderColor: "#EEEEEE" }}>
+            <View style={{ flexDirection: "row", gap: 12, padding: 16, borderTopWidth: 1, borderColor: "#EEEEEE" }}>
         {etat === "resultats" && choisi !== null && (
           <>
             <GrandBouton emoji="🔊" texte="Écouter" onPress={ecouterDetail} couleur="#1565C0" />
+            <GrandBouton emoji="👁" texte="Tout voir" onPress={toutVoir} couleur="#6A1B9A" />
             <GrandBouton emoji="▶️" texte="Démarrer" onPress={demarrer} couleur="#2E7D32" />
           </>
         )}

@@ -1,4 +1,5 @@
 import type { Position } from "./adresses";
+import { decoderTrace } from "./polyline";
 
 export type TypeEtape = "marche" | "bus" | "tram" | "metro" | "train" | "autre";
 
@@ -6,6 +7,17 @@ export type PasMarche = {
   rue: string;
   distanceM: number;
   direction: string;
+  latitude: number | null; // où ce pas commence
+  longitude: number | null;
+};
+
+// Un arrêt entre le départ et l'arrivée d'un véhicule (ex. Pepinster entre Verviers et Liège).
+export type Arret = {
+  nom: string;
+  latitude: number;
+  longitude: number;
+  arriveeIso: string | null;
+  departIso: string | null;
 };
 
 export type Etape = {
@@ -24,6 +36,7 @@ export type Etape = {
   ligne: string | null;
   direction: string | null;
   nbArrets: number | null;
+  arrets: Arret[];
   pas: PasMarche[];
   trace: string | null;
 };
@@ -85,13 +98,33 @@ function nomReseau(leg: any): string | null {
   return String(leg.agencyName ?? brut);
 }
 
+function convertirArrets(liste: any): Arret[] {
+  if (!Array.isArray(liste)) return [];
+  return liste
+    .filter((a: any) => a && a.name && a.lat !== undefined && a.lon !== undefined)
+    .map((a: any) => ({
+      nom: joliNom(String(a.name)),
+      latitude: Number(a.lat),
+      longitude: Number(a.lon),
+      arriveeIso: a.arrival ?? null,
+      departIso: a.departure ?? null,
+    }));
+}
+
 function convertirEtape(leg: any): Etape {
   const type = typeDuMode(String(leg.mode));
-  const pas: PasMarche[] = (leg.steps ?? []).map((s: any) => ({
-    rue: String(s.streetName ?? ""),
-    distanceM: Math.round(Number(s.distance ?? 0)),
-    direction: String(s.relativeDirection ?? ""),
-  }));
+    const pas: PasMarche[] = (leg.steps ?? []).map((s: any) => {
+    const debut = s.polyline?.points
+      ? decoderTrace(String(s.polyline.points), Number(s.polyline.precision ?? 6))[0]
+      : undefined;
+    return {
+      rue: String(s.streetName ?? ""),
+      distanceM: Math.round(Number(s.distance ?? 0)),
+      direction: String(s.relativeDirection ?? ""),
+      latitude: debut ? debut.latitude : null,
+      longitude: debut ? debut.longitude : null,
+    };
+  });
   return {
     type,
     departIso: leg.startTime,
@@ -108,26 +141,45 @@ function convertirEtape(leg: any): Etape {
     ligne: type === "marche" ? null : String(leg.displayName ?? leg.routeShortName ?? ""),
     direction: leg.headsign ? joliNom(String(leg.headsign)) : null,
     nbArrets: type === "marche" ? null : (leg.intermediateStops ?? []).length + 1,
+    arrets: type === "marche" ? [] : convertirArrets(leg.intermediateStops),
     pas,
     trace: leg.legGeometry?.points ?? null,
   };
 }
 
 // Transforme la réponse de Transitous en une liste de trajets simples.
-export function convertirReponse(donnees: any): Trajet[] {
-  const itineraires: any[] = donnees?.itineraries ?? [];
-  return itineraires.map((it) => ({
+function convertirItineraire(it: any): Trajet {
+  return {
     departIso: it.startTime,
     arriveeIso: it.endTime,
     dureeMin: Math.max(1, Math.round(Number(it.duration) / 60)),
     correspondances: Number(it.transfers ?? 0),
     etapes: (it.legs as any[]).map(convertirEtape),
-  }));
+  };
 }
 
-export type Transport = { type: TypeEtape; reseau: string | null };
+// Un trajet entièrement à pied (aucun véhicule) ?
+export function estAPiedSeulement(t: Trajet): boolean {
+  return t.etapes.every((e) => e.type === "marche");
+}
 
+// Transforme la réponse de Transitous en une liste de trajets simples.
+// Transitous range les trajets « à pied seulement » à part (champ « direct »).
+// On les garde aussi : un trajet à pied court passe en premier, un long passe en dernier.
+export function convertirReponse(donnees: any): Trajet[] {
+  const transports: Trajet[] = ((donnees?.itineraries ?? []) as any[]).map(convertirItineraire);
+  const aPied: Trajet[] = ((donnees?.direct ?? []) as any[])
+    .filter((it) => Array.isArray(it?.legs) && it.legs.length > 0)
+    .map(convertirItineraire)
+    .filter(estAPiedSeulement)
+    .slice(0, 1);
+  if (aPied.length === 0) return transports;
+  const marche = aPied[0];
+  const court = marche.dureeMin <= 20;
+  return court || transports.length === 0 ? [marche, ...transports] : [...transports, marche];
+}
 // Les transports différents d'un trajet, dans l'ordre : train SNCB, tram STIB…
+export type Transport = { type: TypeEtape; reseau: string | null };
 export function transportsDuTrajet(t: Trajet): Transport[] {
   const liste: Transport[] = [];
   for (const e of t.etapes) {
@@ -147,7 +199,7 @@ export async function chercherTrajets(
     "https://api.transitous.org/api/v5/plan" +
     `?fromPlace=${depart.latitude},${depart.longitude}` +
     `&toPlace=${arrivee.latitude},${arrivee.longitude}` +
-    "&numItineraries=3&language=fr";
+    "&numItineraries=3&language=fr&maxDirectTime=3000";
   if (quand) url += "&time=" + quand.toISOString();
 
   const reponse = await fetch(url, {
