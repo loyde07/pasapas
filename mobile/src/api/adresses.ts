@@ -1,4 +1,5 @@
 import { nettoyerRecherche } from "./noms";
+import { urlServeur, coordonnee } from "../config";
 
 export type Position = {
   latitude: number;
@@ -46,33 +47,15 @@ async function demanderNominatim(
   position?: Position,
   rayon?: number
 ): Promise<any[]> {
-  let url =
-    "https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=be&q=" +
-    encodeURIComponent(texte);
-
+  // On demande à notre serveur, qui construit la zone de recherche et parle à Nominatim
+  let url = urlServeur() + "/v1/adresses?q=" + encodeURIComponent(texte);
   if (position && rayon !== undefined) {
-    // En Belgique, 1 degré de longitude est plus court que 1 degré de latitude (environ 1,6 fois)
-    const dLon = rayon * 1.6;
-    const gauche = position.longitude - dLon;
-    const droite = position.longitude + dLon;
-    const haut = position.latitude + rayon;
-    const bas = position.latitude - rayon;
-    // bounded=1 : on ne garde QUE ce qui est dans la zone. limit=40 : on en prend beaucoup,
-    // puis on garde les plus proches nous-mêmes.
-    url += `&viewbox=${gauche},${haut},${droite},${bas}&bounded=1&limit=40`;
-  } else {
-    url += "&limit=" + NOMBRE_PROPOSE;
+    url += `&lat=${coordonnee(position.latitude)}&lon=${coordonnee(position.longitude)}&rayon=${rayon}`;
   }
 
-  const reponse = await fetch(url, {
-    headers: {
-      "User-Agent": "TFE-assistance-transports/0.1",
-      "Accept-Language": "fr",
-    },
-  });
-
+  const reponse = await fetch(url);
   if (!reponse.ok) {
-    throw new Error("Nominatim : erreur " + reponse.status);
+    throw new Error("Serveur : erreur " + reponse.status);
   }
   return reponse.json();
 }
@@ -104,9 +87,6 @@ function convertirResultats(donnees: any[], position?: Position): Resultat[] {
 
 // Recherche « tolérante aux fautes » (Photon, fait pour OpenStreetMap).
 // Elle sert quand la recherche normale ne trouve rien : « rue Capouillez » trouve « rue Capouillet ».
-// Zone de la Belgique : ouest, sud, est, nord
-const BELGIQUE = "2.5,49.45,6.45,51.55";
-
 function libelleDePhoton(p: any): string {
   const rue = p.street ? p.street + (p.housenumber ? " " + p.housenumber : "") : null;
   const ville = p.city ?? p.town ?? p.locality ?? p.district ?? p.county ?? null;
@@ -132,12 +112,11 @@ export function variantesSansFin(texte: string): string[] {
 }
 
 async function demanderPhoton(texte: string, position?: Position): Promise<Resultat[]> {
-  let url =
-    "https://photon.komoot.io/api/?limit=10&lang=fr&bbox=" + BELGIQUE + "&q=" + encodeURIComponent(texte);
   // La position sert à préférer les lieux proches, mais on cherche dans toute la Belgique
-  if (position) url += `&lat=${position.latitude}&lon=${position.longitude}`;
+  let url = urlServeur() + "/v1/adresses/approchees?q=" + encodeURIComponent(texte);
+  if (position) url += `&lat=${coordonnee(position.latitude)}&lon=${coordonnee(position.longitude)}`;
 
-  const reponse = await fetch(url, { headers: { "User-Agent": "TFE-assistance-transports/0.1" } });
+  const reponse = await fetch(url);
   if (!reponse.ok) return [];
   const donnees: any = await reponse.json();
   const lignes: any[] = Array.isArray(donnees?.features) ? donnees.features : [];
@@ -221,14 +200,8 @@ export function libelleAdresse(d: any): string | null {
 export async function adresseDepuisPosition(p: Position): Promise<string | null> {
   try {
     const url =
-      "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1" +
-      `&lat=${p.latitude}&lon=${p.longitude}`;
-    const reponse = await fetch(url, {
-      headers: {
-        "User-Agent": "TFE-assistance-transports/0.1",
-        "Accept-Language": "fr",
-      },
-    });
+      urlServeur() + `/v1/adresses/inverse?lat=${coordonnee(p.latitude)}&lon=${coordonnee(p.longitude)}`;
+    const reponse = await fetch(url);
     if (!reponse.ok) return null;
     return libelleAdresse(await reponse.json());
   } catch {

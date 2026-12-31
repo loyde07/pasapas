@@ -21,6 +21,9 @@ function lieu(nom: string, lat: number, lon: number) {
 }
 
 async function lancer() {
+  // L'appli ne parle qu'à notre serveur : on lui donne une fausse adresse de serveur
+  process.env.EXPO_PUBLIC_SERVEUR_URL = "http://serveur.test";
+
   // 1) Assez de lieux tout près : un seul appel, classés du plus proche au plus loin
   faux([
     [
@@ -32,7 +35,8 @@ async function lancer() {
   ]);
   let r = await chercherAdresses("carrefour", moi);
   assert.equal(appels.length, 1);
-  assert.ok(appels[0].includes("bounded=1"));
+  assert.ok(appels[0].startsWith("http://serveur.test/v1/adresses?"));
+  assert.ok(appels[0].includes("rayon="));
   assert.equal(r.length, 4);
   assert.ok(r[0].libelle.startsWith("Carrefour proche"));
   for (let i = 1; i < r.length; i++) assert.ok((r[i].distanceKm ?? 0) >= (r[i - 1].distanceKm ?? 0));
@@ -47,7 +51,7 @@ async function lancer() {
   faux([[], [], [], [lieu("Gare de Liège", 50.62, 5.567)]]);
   r = await chercherAdresses("gare de liège", moi);
   assert.equal(appels.length, 4);
-  assert.ok(!appels[3].includes("bounded=1"));
+  assert.ok(!appels[3].includes("rayon="));
   assert.equal(r.length, 1);
 
   // 4) Au maximum 5 lieux proposés, et le même lieu n'apparaît pas deux fois
@@ -77,7 +81,7 @@ async function lancer() {
     appels = [];
     (globalThis as any).fetch = async (url: string) => {
       appels.push(url);
-      if (url.includes("photon.komoot.io")) {
+      if (url.includes("/v1/adresses/approchees")) {
         return {
           ok: true,
           json: async () => ({
@@ -104,10 +108,10 @@ async function lancer() {
     assert.equal(r.length, 2); // le résultat français est écarté
     assert.ok(r[0].distanceKm! <= r[1].distanceKm!);
     assert.equal(r[0].libelle, "Rue Capouillet 12, Saint-Gilles");
-    const photon = appels.filter((u) => u.includes("photon.komoot.io"));
+    const photon = appels.filter((u) => u.includes("/v1/adresses/approchees"));
     assert.equal(photon.length, 1);
-    assert.ok(photon[0].includes("bbox=2.5,49.45,6.45,51.55")); // toute la Belgique
-    assert.ok(photon[0].includes("lat=50.8645"));
+    assert.ok(photon[0].startsWith("http://serveur.test/")); // jamais directement chez Photon
+    assert.ok(photon[0].includes("lat=50.86450")); // position arrondie à 5 décimales
   }
 
   // 6b) Faute dans un lieu loin de chez soi : « liège guillemet » doit trouver « Liège-Guillemins »
@@ -117,7 +121,7 @@ async function lancer() {
     appels = [];
     (globalThis as any).fetch = async (url: string) => {
       appels.push(url);
-      if (url.includes("photon.komoot.io")) {
+      if (url.includes("/v1/adresses/approchees")) {
         const q = new URL(url).searchParams.get("q");
         if (q !== "liège guillem") return { ok: true, json: async () => ({ features: [] }) };
         return {
@@ -137,17 +141,36 @@ async function lancer() {
     r = await chercherAdresses("liège guillemet", moi);
     assert.equal(r.length, 1);
     assert.equal(r[0].libelle, "Gare de Liège-Guillemins, Liège");
-    assert.equal(appels.filter((u) => u.includes("photon.komoot.io")).length, 2);
+    assert.equal(appels.filter((u) => u.includes("/v1/adresses/approchees")).length, 2);
   }
 
   // 7) Photon en panne : pas de plantage, simplement aucun résultat
   {
     (globalThis as any).fetch = async (url: string) => {
-      if (url.includes("photon.komoot.io")) throw new Error("réseau");
+      if (url.includes("/v1/adresses/approchees")) throw new Error("réseau");
       return { ok: true, json: async () => [] };
     };
     r = await chercherAdresses("zzzz", moi);
     assert.equal(r.length, 0);
+  }
+
+  // 8) Jamais d'appel direct aux services : toutes les adresses demandées sont celles de notre serveur
+  {
+    appels = [];
+    faux([[lieu("A", 50.8, 4.3)]]);
+    await chercherAdresses("a", moi);
+    assert.ok(appels.length > 0);
+    assert.ok(appels.every((u) => u.startsWith("http://serveur.test/")));
+    assert.ok(appels.every((u) => !u.includes("nominatim.openstreetmap.org") && !u.includes("photon.komoot.io")));
+  }
+
+  // 9) Serveur non réglé : une erreur claire, et aucune demande ne part
+  {
+    delete process.env.EXPO_PUBLIC_SERVEUR_URL;
+    faux([[lieu("A", 50.8, 4.3)]]);
+    await assert.rejects(() => chercherAdresses("a", moi), /serveur n'est pas réglé/i);
+    assert.equal(appels.length, 0);
+    process.env.EXPO_PUBLIC_SERVEUR_URL = "http://serveur.test";
   }
 
   console.log("TESTS DE RECHERCHE D'ADRESSES : OK");

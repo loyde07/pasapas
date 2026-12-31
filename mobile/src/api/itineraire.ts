@@ -1,5 +1,6 @@
 import type { Position } from "./adresses";
 import { decoderTrace } from "./polyline";
+import { urlServeur, coordonnee } from "../config";
 
 export type TypeEtape = "marche" | "bus" | "tram" | "metro" | "train" | "autre";
 
@@ -195,18 +196,16 @@ export async function chercherTrajets(
   arrivee: Position,
   quand?: Date
 ): Promise<Trajet[]> {
+  // On demande à notre serveur, qui demande à Transitous
   let url =
-    "https://api.transitous.org/api/v5/plan" +
-    `?fromPlace=${depart.latitude},${depart.longitude}` +
-    `&toPlace=${arrivee.latitude},${arrivee.longitude}` +
-    "&numItineraries=3&language=fr&maxDirectTime=3000";
-  if (quand) url += "&time=" + quand.toISOString();
+    urlServeur() +
+    `/v1/trajets?depart=${coordonnee(depart.latitude)},${coordonnee(depart.longitude)}` +
+    `&arrivee=${coordonnee(arrivee.latitude)},${coordonnee(arrivee.longitude)}`;
+  if (quand) url += "&heure=" + encodeURIComponent(quand.toISOString());
 
-  const reponse = await fetch(url, {
-    headers: { "User-Agent": "TFE-assistance-transports/0.1" },
-  });
+  const reponse = await fetch(url);
   if (!reponse.ok) {
-    throw new Error("Transitous : erreur " + reponse.status);
+    throw new Error("Serveur : erreur " + reponse.status);
   }
   return convertirReponse(await reponse.json());
 }
