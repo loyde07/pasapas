@@ -164,13 +164,14 @@ async function chercherAvecFautes(texte: string, position?: Position): Promise<R
 // Cherche un lieu ou une adresse. Les résultats sont classés du plus proche au plus loin.
 export async function chercherAdresses(
   texte: string,
-  position?: Position
+  position?: Position,
+  max: number = NOMBRE_PROPOSE
 ): Promise<Resultat[]> {
   texte = nettoyerRecherche(texte);
   if (!position) {
     const liste = convertirResultats(await demanderNominatim(texte), undefined);
-    if (liste.length > 0) return liste.slice(0, NOMBRE_PROPOSE);
-    return (await chercherAvecFautes(texte, undefined)).slice(0, NOMBRE_PROPOSE);
+    if (liste.length > 0) return liste.slice(0, max);
+    return (await chercherAvecFautes(texte, undefined)).slice(0, max);
   }
 
   // On élargit la zone petit à petit jusqu'à avoir assez de lieux
@@ -195,7 +196,7 @@ export async function chercherAdresses(
     }
   }
 
-  return trouves.slice(0, NOMBRE_PROPOSE);
+  return trouves.slice(0, max);
 }
 
 // Texte enregistré quand on ne connaît pas encore l'adresse d'un lieu.
