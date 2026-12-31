@@ -1,56 +1,22 @@
-import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import * as Speech from "expo-speech";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { adresseDepuisPosition, adresseParlee, ADRESSE_INCONNUE } from "../api/adresses";
-import { trouverImage } from "../constantes/images";
+import { dire, EcranBase, EtatPlein, GrandRond, GrosBouton, Icone } from "../composants/Ui";
+import { couleursDuLieu, symboleDuLieu } from "../constantes/images";
 import { Lieu, modifierLieu, supprimerLieu, trouverLieu } from "../db/lieux";
-
-const ROSE = "#E91E63";
-const VERT = "#2E7D32";
-const BLEU = "#1565C0";
-const ROUGE = "#B71C1C";
-const GRIS = "#757575";
-
-function dire(texte: string) {
-  Speech.stop();
-  Speech.speak(texte, { language: "fr-FR" });
-}
-
-function Bouton(props: { emoji: string; texte: string; couleur: string; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={props.onPress}
-      accessibilityRole="button"
-      accessibilityLabel={props.texte}
-      style={{
-        flex: 1,
-        backgroundColor: props.couleur,
-        borderRadius: 24,
-        paddingVertical: 18,
-        alignItems: "center",
-      }}
-    >
-      <Text style={{ fontSize: 44 }}>{props.emoji}</Text>
-      <Text style={{ color: "#FFFFFF", fontSize: 20, fontWeight: "bold", textAlign: "center" }}>
-        {props.texte}
-      </Text>
-    </Pressable>
-  );
-}
+import { COULEURS } from "../theme";
 
 export default function LieuFiche() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const [lieu, setLieu] = useState<Lieu | null>(null);
   const [introuvable, setIntrouvable] = useState(false);
-  const [suppression, setSuppression] = useState(false);
 
   // À chaque fois que l'écran s'affiche (aussi au retour de « Modifier »)
   useFocusEffect(
     useCallback(() => {
       let actif = true;
       async function charger() {
-        setSuppression(false);
         let l = await trouverLieu(Number(id));
         if (!actif) return;
         if (!l) {
@@ -67,41 +33,33 @@ export default function LieuFiche() {
           }
         }
         setLieu(l);
-        dire(
-          l.nom +
-            (l.adresse === ADRESSE_INCONNUE
-              ? ". Je ne connais pas encore l'adresse."
-              : ". " + adresseParlee(l.adresse))
-        );
       }
       charger();
       return () => {
         actif = false;
-        Speech.stop();
       };
     }, [id])
   );
 
   if (introuvable) {
     return (
-      <View style={{ flex: 1, backgroundColor: "white", padding: 24, justifyContent: "center", gap: 20 }}>
-        <Stack.Screen options={{ title: "Lieu" }} />
-        <Text style={{ fontSize: 24, textAlign: "center" }}>Ce lieu n'existe plus.</Text>
-        <Bouton emoji="⬅️" texte="Retour" couleur={ROSE} onPress={() => router.navigate("/lieux")} />
-      </View>
+      <EcranBase phrase="Mon lieu" voix="Ce lieu n'existe plus." sansBarre>
+        <EtatPlein icone="info" titre="Ce lieu n'existe plus" />
+        <GrosBouton icone="folder-open" texte="Mes lieux" ton="accent" onPress={() => router.navigate("/lieux")} />
+      </EcranBase>
     );
   }
   if (lieu === null) {
     return (
-      <View style={{ flex: 1, backgroundColor: "white", alignItems: "center", justifyContent: "center" }}>
-        <Stack.Screen options={{ title: "Lieu" }} />
-        <Text style={{ fontSize: 80 }}>⏳</Text>
-      </View>
+      <EcranBase phrase="Mon lieu" voix="Un instant." sansBarre muet>
+        <EtatPlein icone="place" titre="" tourne />
+      </EcranBase>
     );
   }
 
+  const c = couleursDuLieu(lieu.icone);
   const inconnue = lieu.adresse === ADRESSE_INCONNUE;
-  const emoji = trouverImage(lieu.icone)?.emoji ?? "📍";
+  const parole = lieu.nom + ". " + (inconnue ? "Je ne connais pas encore l'adresse." : adresseParlee(lieu.adresse));
 
   async function supprimer() {
     if (lieu === null) return;
@@ -110,100 +68,62 @@ export default function LieuFiche() {
     router.navigate("/lieux");
   }
 
-  if (suppression) {
-    return (
-      <View style={{ flex: 1, backgroundColor: "#FFEBEE", padding: 24, justifyContent: "center", gap: 24 }}>
-        <Stack.Screen options={{ title: "Supprimer ?" }} />
-        <Text style={{ fontSize: 90, textAlign: "center" }}>🗑</Text>
-        <Text style={{ fontSize: 34, fontWeight: "bold", textAlign: "center" }}>
-          {emoji} {lieu.nom}
-        </Text>
-        <Text style={{ fontSize: 26, textAlign: "center" }}>Supprimer ce lieu ?</Text>
-        <View style={{ flexDirection: "row", gap: 12 }}>
-          <Bouton
-            emoji="✖"
-            texte="Non"
-            couleur={GRIS}
-            onPress={() => {
-              setSuppression(false);
-              dire("D'accord, je garde ce lieu.");
-            }}
-          />
-          <Bouton emoji="✔" texte="Oui, supprimer" couleur={ROUGE} onPress={supprimer} />
-        </View>
-      </View>
-    );
-  }
-
   return (
-    <View style={{ flex: 1, backgroundColor: "#FFFFFF" }}>
-      <Stack.Screen options={{ title: "Mon lieu" }} />
-
-      <ScrollView contentContainerStyle={{ padding: 24, alignItems: "center", gap: 14 }}>
-        <Text style={{ fontSize: 110 }}>{emoji}</Text>
-        <Text style={{ fontSize: 36, fontWeight: "bold", textAlign: "center" }}>{lieu.nom}</Text>
-
-        <Pressable
-          onPress={() =>
-            dire(inconnue ? "Je ne connais pas encore l'adresse." : adresseParlee(lieu.adresse))
-          }
-          accessibilityRole="button"
-          accessibilityLabel={"Écouter l'adresse"}
-          style={{
-            alignSelf: "stretch",
-            backgroundColor: "#E3F2FD",
-            borderRadius: 20,
-            padding: 20,
-            gap: 8,
-          }}
-        >
-          <Text style={{ fontSize: 22, fontWeight: "bold" }}>📍 Adresse</Text>
-          <Text style={{ fontSize: 26 }}>
-            {inconnue ? "Adresse inconnue" : lieu.adresse}
-          </Text>
-          <Text style={{ fontSize: 20, color: BLEU }}>🔊 Touche pour écouter</Text>
-        </Pressable>
-      </ScrollView>
-
-      <View style={{ gap: 12, padding: 16, borderTopWidth: 1, borderColor: "#EEEEEE" }}>
-        <View style={{ flexDirection: "row", gap: 12 }}>
-          <Bouton
-            emoji="🔊"
-            texte="Écouter l'adresse"
-            couleur={BLEU}
-            onPress={() =>
-              dire(
-                lieu.nom +
-                  ". " +
-                  (inconnue ? "Je ne connais pas encore l'adresse." : adresseParlee(lieu.adresse))
-              )
-            }
-          />
-          <Bouton
-            emoji="🚌"
+    <EcranBase
+      phrase="Mon lieu"
+      voix={parole + " Le bouton vert vous y emmène. Les deux autres boutons servent à modifier ou à supprimer ce lieu. Touchez un bouton une fois pour entendre ce qu'il fait."}
+      sansBarre
+      bas={
+        <View style={{ gap: 10 }}>
+          <GrosBouton
+            icone="directions-bus"
             texte="Y aller"
-            couleur={VERT}
+            ton="vert"
+            haut={76}
+            pointe
+            confirmer={"Bouton vert, y aller. Si vous touchez encore, je cherche le trajet pour aller à " + lieu.nom + "."}
             onPress={() => router.push({ pathname: "/trajet", params: { id: String(lieu.id) } })}
           />
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <GrosBouton
+              flex
+              haut={64}
+              icone="edit"
+              texte="Modifier"
+              ton="contour"
+              confirmer={"Bouton Modifier. Si vous touchez encore, vous pouvez changer l'image, le nom ou l'adresse de " + lieu.nom + "."}
+              onPress={() => router.push({ pathname: "/lieu-modifier", params: { id: String(lieu.id) } })}
+            />
+            <GrosBouton
+              flex
+              haut={64}
+              icone="delete"
+              texte="Supprimer"
+              ton="contour"
+              confirmer={"Bouton Supprimer. Si vous touchez encore, je supprime le lieu " + lieu.nom + " pour toujours. Vous ne pourrez pas le retrouver."}
+              onPress={supprimer}
+            />
+          </View>
         </View>
-        <View style={{ flexDirection: "row", gap: 12 }}>
-          <Bouton
-            emoji="✏️"
-            texte="Modifier"
-            couleur={ROSE}
-            onPress={() => router.push({ pathname: "/lieu-modifier", params: { id: String(lieu.id) } })}
-          />
-          <Bouton
-            emoji="🗑"
-            texte="Supprimer"
-            couleur={ROUGE}
-            onPress={() => {
-              setSuppression(true);
-              dire("Supprimer " + lieu.nom + " ? Touche oui ou non.");
-            }}
-          />
-        </View>
+      }
+    >
+      <View style={{ alignItems: "center", gap: 12, paddingVertical: 20, borderRadius: 12, backgroundColor: c.fond }}>
+        <GrandRond icone={symboleDuLieu(lieu.icone)} fond="rgba(255,255,255,0.78)" trait={c.trait} taille={140} />
+        <Text style={{ fontSize: 36, fontWeight: "700", color: COULEURS.encre }}>{lieu.nom}</Text>
       </View>
-    </View>
+
+      <Pressable
+        onPress={() => dire(parole)}
+        accessibilityRole="button"
+        accessibilityLabel="Écouter l'adresse"
+        style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 10, backgroundColor: COULEURS.blanc, borderWidth: 2, borderColor: COULEURS.ligne }}
+      >
+        <GrandRond icone="place" fond={COULEURS.accentPale} trait={COULEURS.accent} taille={52} />
+        <Text style={{ flex: 1, fontSize: 20, fontWeight: "700", color: COULEURS.encre }}>
+          {inconnue ? "Adresse inconnue" : lieu.adresse}
+        </Text>
+        <Icone nom="volume-up" taille={30} couleur={COULEURS.accent} />
+      </Pressable>
+    </EcranBase>
   );
 }

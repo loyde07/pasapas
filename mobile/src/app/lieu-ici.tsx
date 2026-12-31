@@ -1,19 +1,16 @@
 import * as Location from "expo-location";
-import { router, Stack } from "expo-router";
-import * as Speech from "expo-speech";
-import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { permissionPosition } from "../api/position";
+import { router } from "expo-router";
+import { useState } from "react";
+import { View } from "react-native";
 import { adresseDepuisPosition, ADRESSE_INCONNUE } from "../api/adresses";
-import { IMAGES_LIEUX, ImageLieu } from "../constantes/images";
+import { consentPosition } from "../reglages";
 import BoutonMicro from "../composants/BoutonMicro";
 import EcranDoublon from "../composants/EcranDoublon";
+import { Champ, dire, EcranBase, Etiquette, GrosBouton, Message, PastilleImage } from "../composants/Ui";
+import { IMAGES_LIEUX, ImageLieu } from "../constantes/images";
 import { ajouterLieu, Lieu, NouveauLieu, supprimerLieu, trouverDoublon } from "../db/lieux";
 import { voixDisponible } from "../voix/ecoute";
-
-function dire(texte: string) {
-  Speech.stop();
-  Speech.speak(texte, { language: "fr-FR" });
-}
 
 export default function LieuIci() {
   const [nom, setNom] = useState("");
@@ -22,20 +19,14 @@ export default function LieuIci() {
   const [enCours, setEnCours] = useState(false);
   const [attente, setAttente] = useState<{ nouveau: NouveauLieu; ancien: Lieu } | null>(null);
 
-  useEffect(() => {
-    dire(
-      voixDisponible
-        ? "Choisis une image, ou dis le nom du lieu. Puis touche Je suis ici."
-        : "Choisis une image, ou écris le nom du lieu. Puis touche Je suis ici."
-    );
-    return () => {
-      Speech.stop();
-    };
-  }, []);
-
   function choisir(image: ImageLieu) {
-    setChoix(image);
     setMessage("");
+    if (choix?.id === image.id) {
+      setChoix(null); // on retouche l'image choisie : on l'enlève
+      dire("Pas d'image.");
+      return;
+    }
+    setChoix(image);
     dire(image.nom);
   }
 
@@ -50,22 +41,26 @@ export default function LieuIci() {
     // Le nom écrit ou dit passe avant ; sinon on prend le nom de l'image
     const nomFinal = nom.trim() !== "" ? nom.trim() : choix?.nom ?? "";
     if (nomFinal === "") {
-      setMessage("Choisis une image ou donne un nom");
-      dire("Choisis une image, ou donne un nom.");
+      setMessage("Choisissez une image ou donnez un nom");
+      dire("Choisissez une image, ou donnez un nom.");
       return;
     }
     setEnCours(true);
     try {
-      const permission = await Location.requestForegroundPermissionsAsync();
+      const permission = await permissionPosition();
       if (permission.status !== "granted") {
-        setMessage("Il faut autoriser la position");
-        dire("Il faut autoriser la position.");
+        if (consentPosition() !== "oui") {
+          // l'utilisateur n'a pas donné (ou a retiré) son accord dans l'appli
+          setMessage("Il faut votre accord pour la position");
+          dire("Pour enregistrer l'endroit où vous êtes, j'ai besoin de votre position. Touchez l'engrenage en haut de l'écran, puis Réglages, pour donner votre accord.");
+        } else {
+          setMessage("Le téléphone refuse la position");
+          dire("Le téléphone refuse la position. Touchez l'engrenage en haut de l'écran, puis Réglages du téléphone, pour l'autoriser.");
+        }
         setEnCours(false);
         return;
       }
-      const position = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
-      });
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       const adresse =
         (await adresseDepuisPosition({
           latitude: position.coords.latitude,
@@ -84,8 +79,8 @@ export default function LieuIci() {
       } else {
         await sauver(nouveau, null);
       }
-    } catch (e) {
-      setMessage("Problème : " + String(e));
+    } catch {
+      setMessage("Il y a eu un problème. Réessayez.");
     }
     setEnCours(false);
   }
@@ -104,80 +99,51 @@ export default function LieuIci() {
     );
   }
 
-  const champ = { borderWidth: 2, borderRadius: 16, padding: 16, fontSize: 24 } as const;
-
   return (
-    <ScrollView
-      contentContainerStyle={{ padding: 24, gap: 16 }}
-      keyboardShouldPersistTaps="handled"
-      style={{ backgroundColor: "#FFFFFF" }}
+    <EcranBase
+      phrase="Je suis ici"
+      voix={
+        (voixDisponible
+          ? "Choisissez une image, ou dites le nom du lieu."
+          : "Choisissez une image, ou écrivez le nom du lieu.") + " Puis touchez le bouton vert."
+      }
+      sansBarre
+      bas={
+        <GrosBouton
+          icone="my-location"
+          texte="Enregistrer ici"
+          ton="vert"
+          haut={76}
+          pointe
+          charge={enCours}
+          confirmer={
+            nom.trim() !== "" || choix
+              ? "Bouton vert. Si vous touchez encore, j'enregistre l'endroit où vous êtes en ce moment, sous le nom " + (nom.trim() !== "" ? nom.trim() : choix?.nom) + "."
+              : undefined
+          }
+          onPress={enregistrer}
+        />
+      }
     >
-      <Stack.Screen options={{ title: "Je suis ici" }} />
+      <Etiquette texte="Quelle image ?" icone="image" />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 10, justifyContent: "space-between" }}>
+        {IMAGES_LIEUX.map((i) => (
+          <PastilleImage key={i.id} icone={i.symbole} nom={i.nom} fond={i.fond} trait={i.trait} choisi={choix?.id === i.id} onPress={() => choisir(i)} />
+        ))}
+      </View>
 
-      <Text style={{ fontSize: 24, fontWeight: "bold" }}>Nom du lieu</Text>
-      <TextInput
-        value={nom}
-        onChangeText={(t) => {
-          setNom(t);
-          setMessage("");
-        }}
-        placeholder="Maison"
-        style={champ}
-      />
+      <Etiquette texte="Nom du lieu" icone="edit" />
+      <Champ valeur={nom} onChange={(t) => { setNom(t); setMessage(""); }} placeholder="Maison" icone="edit" />
       <BoutonMicro
         petit="Dire le nom"
-        invite="Dis le nom du lieu."
+        invite="Dites le nom du lieu."
         onTexte={(dit) => {
           setNom(dit);
           setMessage("");
           dire("Le nom est : " + dit);
         }}
       />
-
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
-        {IMAGES_LIEUX.map((image) => (
-          <Pressable
-            key={image.id}
-            onPress={() => choisir(image)}
-            accessibilityRole="button"
-            accessibilityLabel={image.nom}
-            style={{
-              width: "47%",
-              paddingVertical: 24,
-              alignItems: "center",
-              borderRadius: 24,
-              borderWidth: 4,
-              borderColor: choix?.id === image.id ? "#E91E63" : "#EEEEEE",
-              backgroundColor: choix?.id === image.id ? "#FCE4EC" : "#FAFAFA",
-            }}
-          >
-            <Text style={{ fontSize: 56 }}>{image.emoji}</Text>
-            <Text style={{ fontSize: 20, fontWeight: "bold" }}>{image.nom}</Text>
-          </Pressable>
-        ))}
-      </View>
-
-      {message !== "" && (
-        <Text style={{ fontSize: 22, color: "#B00020" }}>{message}</Text>
-      )}
-
-      <Pressable
-        onPress={enregistrer}
-        disabled={enCours}
-        accessibilityRole="button"
-        accessibilityLabel="Enregistrer ici"
-        style={{
-          backgroundColor: enCours ? "#BDBDBD" : "#E91E63",
-          paddingVertical: 28,
-          borderRadius: 24,
-          alignItems: "center",
-        }}
-      >
-        <Text style={{ fontSize: 56 }}>{enCours ? "⏳" : "📍"}</Text>
-        <Text style={{ color: "#FFFFFF", fontSize: 28, fontWeight: "bold" }}>
-          {enCours ? "Un instant..." : "Je suis ici"}
-        </Text>
-      </Pressable>
-    </ScrollView>
+      <Message texte={message} />
+    </EcranBase>
   );
 }

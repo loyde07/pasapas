@@ -1,8 +1,8 @@
-import * as Speech from "expo-speech";
-import { useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
-import { trouverImage } from "../constantes/images";
+import { couleursDuLieu, symboleDuLieu } from "../constantes/images";
 import { Lieu } from "../db/lieux";
+import { COULEURS } from "../theme";
+import { dire, EcranBase, GrandRond, GrosBouton, Icone } from "./Ui";
 
 type Props = {
   ancien: Lieu; // le lieu qui existe déjà
@@ -11,61 +11,37 @@ type Props = {
   onAnnuler: () => void;
 };
 
-function Bouton(p: { emoji: string; texte: string; couleur: string; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={p.onPress}
-      accessibilityRole="button"
-      accessibilityLabel={p.texte}
-      style={{
-        backgroundColor: p.couleur,
-        borderRadius: 24,
-        paddingVertical: 16,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 14,
-      }}
-    >
-      <Text style={{ fontSize: 40 }}>{p.emoji}</Text>
-      <Text style={{ color: "#FFFFFF", fontSize: 24, fontWeight: "bold" }}>{p.texte}</Text>
-    </Pressable>
-  );
-}
-
 // Écran affiché quand on enregistre un lieu qui a le même nom qu'un lieu déjà présent.
 export default function EcranDoublon({ ancien, onRemplacer, onGarderLesDeux, onAnnuler }: Props) {
-  const emoji = trouverImage(ancien.icone)?.emoji ?? "📍";
-  const phrase = "Tu as déjà un lieu qui s'appelle " + ancien.nom + ". Qu'est-ce que tu veux faire ?";
-
-  useEffect(() => {
-    Speech.stop();
-    Speech.speak(phrase, { language: "fr-FR" });
-    return () => {
-      Speech.stop();
-    };
-  }, [phrase]);
+  const c = couleursDuLieu(ancien.icone);
+  const phrase =
+    "Vous avez déjà un lieu qui s'appelle " + ancien.nom + ". Que voulez-vous faire ? " +
+    "Le bouton bleu remplace l'ancien lieu. Le bouton vert garde les deux. Le bouton blanc annule.";
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#FFF8E1", padding: 24, justifyContent: "center", gap: 16 }}>
+    <EcranBase
+      phrase="Déjà là !"
+      voix={phrase}
+      sansBarre
+      bas={
+        <View style={{ gap: 10 }}>
+          <GrosBouton icone="swap-horiz" texte="Remplacer l'ancien" ton="accent" confirmer={"Bouton bleu. Si vous touchez encore, j'efface l'ancien lieu " + ancien.nom + ", et je le remplace par le nouveau."} onPress={onRemplacer} />
+          <GrosBouton icone="add" texte="Garder les deux" ton="vert" confirmer={"Bouton vert. Si vous touchez encore, je garde l'ancien lieu et j'enregistre aussi le nouveau. Vous aurez deux lieux avec le nom " + ancien.nom + "."} onPress={onGarderLesDeux} />
+          <GrosBouton icone="close" texte="Annuler" ton="contour" onPress={onAnnuler} />
+        </View>
+      }
+    >
       <Pressable
-        onPress={() => {
-          Speech.stop();
-          Speech.speak(phrase, { language: "fr-FR" });
-        }}
+        onPress={() => dire(phrase)}
         accessibilityRole="button"
         accessibilityLabel="Écouter"
-        style={{ alignItems: "center", gap: 8 }}
+        style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, borderRadius: 12, backgroundColor: c.fond, padding: 20 }}
       >
-        <Text style={{ fontSize: 90 }}>{emoji}</Text>
-        <Text style={{ fontSize: 34, fontWeight: "bold", textAlign: "center" }}>{ancien.nom}</Text>
-        <Text style={{ fontSize: 24, textAlign: "center" }}>Ce lieu existe déjà.</Text>
-        <Text style={{ fontSize: 20, color: "#1565C0" }}>🔊 Touche pour réécouter</Text>
+        <GrandRond icone={symboleDuLieu(ancien.icone)} fond="rgba(255,255,255,0.78)" trait={c.trait} taille={140} />
+        <Text style={{ fontSize: 34, fontWeight: "700", color: COULEURS.encre }}>{ancien.nom}</Text>
+        <Text style={{ fontSize: 18, fontWeight: "700", color: COULEURS.gris }}>Ce lieu existe déjà.</Text>
+        <Icone nom="volume-up" taille={30} couleur={c.trait} />
       </Pressable>
-
-      <Bouton emoji="🔁" texte="Remplacer l'ancien" couleur="#E91E63" onPress={onRemplacer} />
-      <Bouton emoji="➕" texte="Garder les deux" couleur="#2E7D32" onPress={onGarderLesDeux} />
-      <Bouton emoji="✖" texte="Annuler" couleur="#757575" onPress={onAnnuler} />
-    </View>
+    </EcranBase>
   );
 }

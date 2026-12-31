@@ -1,48 +1,70 @@
-import { router, Stack } from "expo-router";
-import { Pressable, ScrollView, Text } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
+import { View } from "react-native";
+import { CarteAction, dire, EcranBase, GrosBouton } from "../composants/Ui";
+import { consentPosition } from "../reglages";
+import { COULEURS } from "../theme";
 import { voixDisponible } from "../voix/ecoute";
 
-function GrosBouton(props: { emoji: string; texte: string; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={props.onPress}
-      accessibilityRole="button"
-      accessibilityLabel={props.texte}
-      style={{
-        backgroundColor: "#FCE4EC",
-        borderRadius: 24,
-        paddingVertical: 28,
-        alignItems: "center",
-        gap: 8,
-      }}
-    >
-      <Text style={{ fontSize: 64 }}>{props.emoji}</Text>
-      <Text style={{ fontSize: 24, fontWeight: "bold" }}>{props.texte}</Text>
-    </Pressable>
-  );
-}
+const RAISON =
+  "Pour enregistrer l'endroit où vous êtes, j'ai besoin de votre position. Vous n'avez pas donné votre accord. Touchez le bouton Donner mon accord.";
 
+// « Ajouter un lieu » : deux grands choix.
+// « Je suis ici » n'est disponible que si la personne a donné son accord pour la position (US-102, US-203).
 export default function AjouterLieu() {
-  return (
-    <ScrollView
-      contentContainerStyle={{ padding: 24, gap: 20 }}
-      style={{ backgroundColor: "#FFFFFF" }}
-    >
-      <Stack.Screen options={{ title: "Ajouter un lieu" }} />
+  const [accord, setAccord] = useState(consentPosition() === "oui");
 
-      <GrosBouton emoji="📍" texte="Je suis ici" onPress={() => router.push("/lieu-ici")} />
-      {/* Un seul écran pour l'adresse : il se laisse guider par la voix quand le micro existe, sinon on écrit */}
-      <GrosBouton
-        emoji="🔎"
-        texte="Une autre adresse"
-        onPress={() =>
-          router.push(
-            voixDisponible
-              ? { pathname: "/lieu-adresse", params: { parler: "1" } }
-              : { pathname: "/lieu-adresse" }
-          )
-        }
-      />
-    </ScrollView>
+  // On relit le réglage chaque fois qu'on revient sur cet écran (la personne a pu le changer dans Réglages)
+  useFocusEffect(
+    useCallback(() => {
+      setAccord(consentPosition() === "oui");
+    }, [])
+  );
+
+  return (
+    <EcranBase
+      phrase="Ajouter un lieu"
+      voix={
+        accord
+          ? "Ajouter un lieu. Touchez Je suis ici si vous êtes déjà à cet endroit. Sinon, touchez Une autre adresse."
+          : "Ajouter un lieu. Le bouton Je suis ici est gris : je n'ai pas votre position. Pour l'utiliser, touchez Donner mon accord. Sinon, touchez Une autre adresse."
+      }
+      sansBarre
+    >
+      <View style={{ gap: 14 }}>
+        <CarteAction
+          icone="my-location"
+          titre="Je suis ici"
+          fond={accord ? "#FFE3D8" : "#EEF0F4"}
+          trait={accord ? "#D8643A" : COULEURS.gris}
+          onPress={() => (accord ? router.push("/lieu-ici") : dire(RAISON))}
+          onEcouter={() => dire(accord ? "Je suis ici. Pour enregistrer l'endroit où vous êtes." : RAISON)}
+        />
+        {!accord && (
+          <GrosBouton
+            icone="check"
+            texte="Donner mon accord"
+            ton="vert"
+            haut={72}
+            confirmer="Bouton vert. Si vous touchez encore, vous allez dans les réglages pour autoriser Navo à utiliser votre position."
+            onPress={() => router.push("/parametres")}
+          />
+        )}
+        <CarteAction
+          icone="search"
+          titre="Une autre adresse"
+          fond="#DCF1FA"
+          trait="#2F86AE"
+          onPress={() =>
+            router.push(
+              voixDisponible
+                ? { pathname: "/lieu-adresse", params: { parler: "1" } }
+                : { pathname: "/lieu-adresse" }
+            )
+          }
+          onEcouter={() => dire("Une autre adresse. Pour enregistrer un endroit où vous n'êtes pas.")}
+        />
+      </View>
+    </EcranBase>
   );
 }
