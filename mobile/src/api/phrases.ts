@@ -24,10 +24,16 @@ export function phraseResume(t: Trajet): string {
       : t.correspondances === 1
       ? "Un changement."
       : t.correspondances + " changements.";
+  // US-308 : on dit aussi quel véhicule prendre (ligne et direction)
+  const vehicules = t.etapes.filter((e) => e.type !== "marche");
+  const lesVehicules = vehicules
+    .map((e, i) => leVehicule(e) + (e.direction && i === 0 ? ", direction " + e.direction : ""))
+    .join(", puis ");
   return (
     "Départ à " + heureParlee(t.departIso) + ". " +
     "Arrivée à " + heureParlee(t.arriveeIso) + ". " +
     "Le trajet dure " + dureeParlee(t.dureeMin) + ". " +
+    (lesVehicules !== "" ? "Vous prenez " + lesVehicules + ". " : "") +
     changements
   );
 }

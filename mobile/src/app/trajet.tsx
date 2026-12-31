@@ -1,15 +1,17 @@
-import { router, Stack, useLocalSearchParams } from "expo-router";
-import * as Speech from "expo-speech";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { chercherTrajets, Etape, Trajet, transportsDuTrajet } from "../api/itineraire";
+import { Pressable, Text, View } from "react-native";
 import { texteDuree, texteHeure } from "../api/heure";
-import { phraseDetail, phraseResume } from "../api/phrases";
+import { chercherTrajets, Etape, estAPiedSeulement, Trajet, transportsDuTrajet } from "../api/itineraire";
+import { phraseResume } from "../api/phrases";
 import { positionDuTelephone } from "../api/position";
+import { BoutonIcone, dire, EcranBase, EtatPlein, GrandRond, GrosBouton, Icone } from "../composants/Ui";
+import { symboleEtape } from "../composants/pictos";
 import { HEURE_TEST } from "../config";
-import { trouverImage } from "../constantes/images";
-import { trouverLieu } from "../db/lieux";
+import { couleursDuLieu, symboleDuLieu } from "../constantes/images";
 import { choisirTrajet } from "../guidage/trajetEnCours";
+import { trouverLieu } from "../db/lieux";
+import { COULEURS } from "../theme";
 
 type Etat = "chargement" | "recherche" | "resultats" | "aucun" | "erreur" | "sans-position";
 
@@ -17,96 +19,60 @@ type Destination = {
   nom: string;
   latitude: number;
   longitude: number;
-  emoji: string;
+  icone: string | null;
 };
 
-function dire(texte: string) {
-  Speech.stop();
-  Speech.speak(texte, { language: "fr-FR" });
-}
-
-function emojiEtape(e: Etape): string {
-  if (e.type === "marche") return "🚶";
-  if (e.type === "bus") return "🚌";
-  if (e.type === "train") return "🚆";
-  if (e.type === "tram") return "🚊";
-  if (e.type === "metro") return "🚇";
-  return "🚍";
-}
-
-function GrandBouton(props: {
-  emoji: string;
-  texte: string;
-  onPress: () => void;
-  couleur?: string;
-}) {
+// Une étape en petit : marcheur + minutes, ou véhicule + numéro de ligne sur fond jaune.
+function Puce(props: { e: Etape }) {
+  const e = props.e;
+  const vehicule = e.type !== "marche";
   return (
-    <Pressable
-      onPress={props.onPress}
-      accessibilityRole="button"
-      accessibilityLabel={props.texte}
+    <View
       style={{
-        backgroundColor: props.couleur ?? "#E91E63",
-        paddingVertical: 20,
-        borderRadius: 24,
+        minWidth: 62,
         alignItems: "center",
-        flex: 1,
+        gap: 2,
+        paddingVertical: 6,
+        paddingHorizontal: 8,
+        borderRadius: 8,
+        backgroundColor: vehicule ? COULEURS.accentPale : COULEURS.blanc,
+        borderWidth: vehicule ? 0 : 2,
+        borderColor: COULEURS.ligne,
       }}
     >
-      <Text style={{ fontSize: 44 }}>{props.emoji}</Text>
-      <Text style={{ color: "#FFFFFF", fontSize: 20, fontWeight: "bold" }}>
-        {props.texte}
-      </Text>
-    </Pressable>
+      <Icone nom={symboleEtape(e.type)} taille={30} couleur={COULEURS.accent} />
+      {vehicule && e.ligne ? (
+        <View style={{ backgroundColor: COULEURS.jaune, borderRadius: 6, paddingHorizontal: 6 }}>
+          <Text style={{ fontSize: 17, fontWeight: "700", color: COULEURS.encre }}>{e.ligne}</Text>
+        </View>
+      ) : null}
+      <Text style={{ fontSize: 13, fontWeight: "700", color: COULEURS.encre }}>{texteDuree(e.dureeMin)}</Text>
+    </View>
   );
 }
 
 export default function TrajetEcran() {
-  const { id, nom, lat, lon } = useLocalSearchParams<{
-    id?: string;
-    nom?: string;
-    lat?: string;
-    lon?: string;
-  }>();
+  const { id, nom, lat, lon } = useLocalSearchParams<{ id?: string; nom?: string; lat?: string; lon?: string }>();
 
   const [destination, setDestination] = useState<Destination | null>(null);
   const [etat, setEtat] = useState<Etat>("chargement");
   const [trajets, setTrajets] = useState<Trajet[]>([]);
   const [choisi, setChoisi] = useState<number | null>(null);
-  const [detailErreur, setDetailErreur] = useState("");
 
   async function chercher(dest: Destination) {
     setEtat("recherche");
     setChoisi(null);
-    dire("Je pars de ta position. Je cherche ton trajet vers " + dest.nom);
     const position = await positionDuTelephone();
     if (position === undefined) {
       setEtat("sans-position");
-      dire("Je ne trouve pas ta position.");
       return;
     }
     try {
-      const liste = await chercherTrajets(
-        position,
-        { latitude: dest.latitude, longitude: dest.longitude },
-        HEURE_TEST
-      );
+      const liste = await chercherTrajets(position, { latitude: dest.latitude, longitude: dest.longitude }, HEURE_TEST);
       setTrajets(liste);
-      if (liste.length === 0) {
-        setEtat("aucun");
-        dire("Je n'ai pas trouvé de trajet.");
-      } else {
-        setEtat("resultats");
-        dire(
-          liste.length === 1
-            ? "J'ai trouvé un trajet. Touche pour l'écouter."
-            : "J'ai trouvé " + liste.length + " trajets. Touche pour les écouter."
-        );
-      }
-    } catch (e) {
-      setDetailErreur(String(e));
+      setEtat(liste.length === 0 ? "aucun" : "resultats");
+    } catch {
       setEtat("erreur");
-      dire("Je n'ai pas pu chercher. Vérifie ta connexion.");
     }
   }
 
@@ -115,21 +81,9 @@ export default function TrajetEcran() {
       let dest: Destination | null = null;
       if (id) {
         const lieu = await trouverLieu(Number(id));
-        if (lieu) {
-          dest = {
-            nom: lieu.nom,
-            latitude: lieu.latitude,
-            longitude: lieu.longitude,
-            emoji: trouverImage(lieu.icone)?.emoji ?? "📍",
-          };
-        }
+        if (lieu) dest = { nom: lieu.nom, latitude: lieu.latitude, longitude: lieu.longitude, icone: lieu.icone };
       } else if (nom && lat && lon) {
-        dest = {
-          nom,
-          latitude: parseFloat(lat),
-          longitude: parseFloat(lon),
-          emoji: "📍",
-        };
+        dest = { nom, latitude: parseFloat(lat), longitude: parseFloat(lon), icone: null };
       }
       if (dest) {
         setDestination(dest);
@@ -137,182 +91,161 @@ export default function TrajetEcran() {
       }
     }
     preparer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, nom, lat, lon]);
 
-  function toucherTrajet(index: number) {
+  // Toucher un trajet : on l'écoute, on le sélectionne. Il ne se déplie pas.
+  function toucher(index: number) {
     setChoisi(index);
-    dire(phraseResume(trajets[index]));
+    dire(
+      phraseResume(trajets[index]) +
+        " Touchez l'œil pour tout voir en détail, ou le bonhomme vert qui marche pour partir."
+    );
   }
 
-  function ecouterDetail() {
-    if (choisi === null || destination === null) return;
-    dire(phraseDetail(trajets[choisi], destination.nom));
-  }
-
-    function toutVoir() {
+  function toutVoir() {
     if (choisi === null || destination === null) return;
     choisirTrajet(trajets[choisi], destination.nom);
     router.push("/trajet-detail");
   }
 
-          function demarrer() {
+  function partir() {
     if (choisi === null || destination === null) return;
-    const transports = transportsDuTrajet(trajets[choisi])
-      .map((t) => t.type + ":" + (t.reseau ?? ""))
+    const t = trajets[choisi];
+    choisirTrajet(t, destination.nom);
+    const transports = transportsDuTrajet(t)
+      .map((x) => x.type + ":" + (x.reseau ?? ""))
       .join(",");
-    choisirTrajet(trajets[choisi], destination.nom);
-        if (transports === "") {
+    if (transports === "") {
       router.push("/guidage"); // à pied seulement : pas de rappel de ticket
       return;
     }
     router.push({ pathname: "/rappels", params: { transports } });
   }
 
-  return (
-    <View style={{ flex: 1, backgroundColor: "#FFFFFF" }}>
-      <Stack.Screen options={{ title: "Trajet" }} />
+  const nomDest = destination?.nom ?? "";
+  const c = couleursDuLieu(destination?.icone ?? null);
 
+  const voix =
+    etat === "resultats"
+      ? trajets.length === 1
+        ? "J'ai trouvé un trajet pour aller à " + nomDest + ". Touchez-le pour l'écouter."
+        : "J'ai trouvé " + trajets.length + " trajets pour aller à " + nomDest + ". Touchez-en un pour l'écouter."
+      : etat === "aucun"
+      ? "Je n'ai pas trouvé de trajet."
+      : etat === "erreur"
+      ? "Je n'ai pas pu chercher. Vérifiez votre connexion."
+      : etat === "sans-position"
+      ? "Je ne trouve pas où vous êtes. Vérifiez que la position est allumée."
+      : "Je pars de votre position. Je cherche votre trajet vers " + nomDest + ".";
+
+  const probleme = etat === "aucun" || etat === "erreur" || etat === "sans-position";
+
+  return (
+    <EcranBase
+      phrase={etat === "resultats" ? "Voici le trajet" : probleme ? "Oups" : "Je cherche…"}
+      voix={voix}
+      sansBarre={probleme || choisi !== null}
+      bas={
+        choisi !== null && etat === "resultats" ? (
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            <BoutonIcone flex icone="visibility" libelle="Tout voir" explication="Bouton avec l'œil. Si vous touchez encore, vous voyez tout le trajet en détail." ton="contour" onPress={toutVoir} />
+            <BoutonIcone flex icone="directions-walk" libelle="Partir" explication="Bouton vert avec le bonhomme qui marche. Si vous touchez encore, vous partez et je commence à vous guider." ton="vert" pointe onPress={partir} />
+          </View>
+        ) : probleme ? (
+          <View style={{ gap: 10 }}>
+            <GrosBouton icone="refresh" texte="Réessayer" ton="accent" onPress={() => destination && chercher(destination)} />
+            <GrosBouton icone="search" texte="Un autre endroit" ton="contour" onPress={() => router.replace("/destination")} />
+          </View>
+        ) : undefined
+      }
+    >
+      {/* Où je vais */}
       <View
         style={{
           flexDirection: "row",
           alignItems: "center",
           gap: 12,
-          padding: 16,
-          borderBottomWidth: 1,
-          borderColor: "#EEEEEE",
+          padding: 10,
+          borderRadius: 10,
+          backgroundColor: destination?.icone ? c.fond : COULEURS.accentPale,
         }}
       >
-        <Text style={{ fontSize: 32 }}>📍</Text>
-        <Text style={{ fontSize: 22 }}>➜</Text>
-        <Text style={{ fontSize: 32 }}>{destination?.emoji ?? ""}</Text>
-        <Text style={{ fontSize: 22, fontWeight: "bold", flexShrink: 1 }}>
-          {destination?.nom ?? ""}
+        <GrandRond icone={symboleDuLieu(destination?.icone ?? null)} fond="rgba(255,255,255,0.78)" trait={c.trait} taille={56} />
+        <Text style={{ flex: 1, fontSize: 24, fontWeight: "700", color: COULEURS.encre }} numberOfLines={2}>
+          {nomDest}
         </Text>
+        <Pressable
+          onPress={() => dire("Vous allez à " + nomDest)}
+          accessibilityRole="button"
+          accessibilityLabel={"Écouter : " + nomDest}
+          style={{ width: 48, height: 48, borderRadius: 12, backgroundColor: COULEURS.blanc, alignItems: "center", justifyContent: "center" }}
+        >
+          <Icone nom="volume-up" taille={26} couleur={COULEURS.accent} />
+        </Pressable>
       </View>
 
       {(etat === "chargement" || etat === "recherche") && (
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16 }}>
-          <Text style={{ fontSize: 96 }}>⏳</Text>
-          <Text style={{ fontSize: 24 }}>Je cherche ton trajet</Text>
-        </View>
+        <EtatPlein icone="directions-bus" titre="" tourne />
       )}
-
-      {etat === "aucun" && (
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24 }}>
-          <Text style={{ fontSize: 96 }}>🤷</Text>
-          <Text style={{ fontSize: 24, textAlign: "center" }}>Aucun trajet trouvé</Text>
-        </View>
-      )}
-
-      {etat === "erreur" && (
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24 }}>
-          <Text style={{ fontSize: 96 }}>📡</Text>
-          <Text style={{ fontSize: 24, textAlign: "center" }}>Pas de connexion</Text>
-          <Text style={{ fontSize: 14, color: "#9E9E9E", textAlign: "center" }}>
-            {detailErreur}
-          </Text>
-        </View>
-      )}
-
+      {etat === "aucun" && <EtatPlein icone="sentiment-dissatisfied" fond={COULEURS.jaune} trait={COULEURS.encre} titre="Aucun trajet trouvé" />}
+      {etat === "erreur" && <EtatPlein icone="wifi-off" fond={COULEURS.jaune} trait={COULEURS.encre} titre="Pas de connexion" detail="Vérifiez Internet, puis réessayez." />}
       {etat === "sans-position" && (
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24 }}>
-          <Text style={{ fontSize: 96 }}>📍❓</Text>
-          <Text style={{ fontSize: 24, textAlign: "center" }}>
-            Je ne trouve pas ta position
-          </Text>
-        </View>
+        <EtatPlein icone="location-off" fond={COULEURS.jaune} trait={COULEURS.encre} titre="Je ne trouve pas où vous êtes" detail="Allumez la position du téléphone." />
       )}
 
-      {etat === "resultats" && (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
-          {trajets.map((t, index) => (
+      {etat === "resultats" &&
+        trajets.map((t, index) => {
+          const actif = choisi === index;
+          const piedSeul = estAPiedSeulement(t);
+          return (
             <Pressable
               key={index}
-              onPress={() => toucherTrajet(index)}
+              onPress={() => toucher(index)}
               accessibilityRole="button"
+              accessibilityState={{ selected: actif }}
               accessibilityLabel={phraseResume(t)}
               style={{
-                padding: 20,
-                borderRadius: 20,
-                borderWidth: 4,
-                borderColor: choisi === index ? "#E91E63" : "#EEEEEE",
-                backgroundColor: choisi === index ? "#FCE4EC" : "#FAFAFA",
-                gap: 12,
+                padding: 12,
+                borderRadius: 10,
+                borderWidth: 3,
+                borderColor: actif ? COULEURS.accent : COULEURS.ligne,
+                backgroundColor: actif ? COULEURS.accentPale : COULEURS.blanc,
+                gap: 10,
               }}
             >
-              <Text style={{ fontSize: 30, fontWeight: "bold" }}>
-                🕗 {texteHeure(t.departIso)} ➜ {texteHeure(t.arriveeIso)}
-              </Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-                <Text style={{ fontSize: 24 }}>⏱ {texteDuree(t.dureeMin)}</Text>
-                {t.correspondances > 0 && (
-                  <Text style={{ fontSize: 24 }}>🔁 {t.correspondances}</Text>
-                )}
-              </View>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
                 {t.etapes.map((e, i) => (
-                  <Text key={i} style={{ fontSize: 28 }}>
-                    {emojiEtape(e)}
-                    {e.ligne ? " " + e.ligne : ""}
-                  </Text>
+                  <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    {i > 0 && <Icone nom="arrow-forward" taille={18} couleur={COULEURS.gris} />}
+                    <Puce e={e} />
+                  </View>
                 ))}
               </View>
-
-              {choisi === index && (
-                <View style={{ gap: 10, paddingTop: 8 }}>
-                  {t.etapes.map((e, i) => (
-                    <View key={i} style={{ gap: 2 }}>
-                      {e.type === "marche" ? (
-                        <Text style={{ fontSize: 20 }}>
-                          🚶 {e.dureeMin} min ➜{" "}
-                          {e.versNom === "END" ? destination?.nom : e.versNom}
-                        </Text>
-                      ) : (
-                        <>
-                          <Text style={{ fontSize: 20, fontWeight: "bold" }}>
-                            {emojiEtape(e)} {e.ligne} ➜ {e.direction}
-                          </Text>
-                          <Text style={{ fontSize: 18 }}>
-                            {texteHeure(e.departIso)} {e.depuisNom}
-                          </Text>
-                          <Text style={{ fontSize: 18 }}>
-                            {texteHeure(e.arriveeIso)} {e.versNom}
-                          </Text>
-                        </>
-                      )}
-                    </View>
-                  ))}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <Icone nom="flag" taille={30} couleur={COULEURS.accent} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 28, fontWeight: "700", color: COULEURS.encre }}>
+                    {texteHeure(t.arriveeIso)}
+                  </Text>
+                  <Text style={{ fontSize: 15, fontWeight: "700", color: COULEURS.gris }}>
+                    {piedSeul ? "À pied · " : "Départ " + texteHeure(t.departIso) + " · "}
+                    {texteDuree(t.dureeMin)}
+                    {t.correspondances > 0 ? " · " + t.correspondances + " changement" + (t.correspondances > 1 ? "s" : "") : ""}
+                  </Text>
                 </View>
-              )}
+                <Pressable
+                  onPress={() => dire(phraseResume(t))}
+                  accessibilityRole="button"
+                  accessibilityLabel="Écouter ce trajet"
+                  style={{ width: 52, height: 52, borderRadius: 14, backgroundColor: actif ? COULEURS.blanc : COULEURS.accentPale, alignItems: "center", justifyContent: "center" }}
+                >
+                  <Icone nom="volume-up" taille={28} couleur={COULEURS.accent} />
+                </Pressable>
+              </View>
             </Pressable>
-          ))}
-        </ScrollView>
-      )}
-
-            <View style={{ flexDirection: "row", gap: 12, padding: 16, borderTopWidth: 1, borderColor: "#EEEEEE" }}>
-        {etat === "resultats" && choisi !== null && (
-          <>
-            <GrandBouton emoji="🔊" texte="Écouter" onPress={ecouterDetail} couleur="#1565C0" />
-            <GrandBouton emoji="👁" texte="Tout voir" onPress={toutVoir} couleur="#6A1B9A" />
-            <GrandBouton emoji="▶️" texte="Démarrer" onPress={demarrer} couleur="#2E7D32" />
-          </>
-        )}
-        {(etat === "aucun" || etat === "erreur" || etat === "sans-position") && (
-          <>
-            <GrandBouton
-              emoji="🔄"
-              texte="Réessayer"
-              onPress={() => destination && chercher(destination)}
-              couleur="#1565C0"
-            />
-            <GrandBouton
-              emoji="🔍"
-              texte="Autre endroit"
-              onPress={() => router.replace("/destination")}
-            />
-          </>
-        )}
-      </View>
-    </View>
+          );
+        })}
+    </EcranBase>
   );
 }
