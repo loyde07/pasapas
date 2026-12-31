@@ -1,4 +1,6 @@
 import * as Speech from "expo-speech";
+import { speakFr } from "../voix/parole";
+import { optionsVoix } from "../reglages";
 
 // Le module de reconnaissance vocale n'existe que dans notre application Android
 // (pas dans Expo Go sur iPhone). On le charge avec précaution pour ne pas planter.
@@ -12,6 +14,29 @@ try {
 // Vrai si on peut écouter la voix sur ce téléphone.
 export const voixDisponible: boolean = module_ !== null;
 
+// Demande l'autorisation du micro (utilisé par le guide de démarrage).
+export async function demanderMicro(): Promise<boolean> {
+  if (module_ === null) return false;
+  try {
+    const p = await module_.requestPermissionsAsync();
+    return !!p.granted;
+  } catch {
+    return false;
+  }
+}
+
+// État actuel de l'autorisation du micro : "oui", "non" ou "?" (pas encore demandé).
+export async function etatMicro(): Promise<"oui" | "non" | "?"> {
+  if (module_ === null) return "non";
+  try {
+    const p = await module_.getPermissionsAsync();
+    if (p.granted) return "oui";
+    return p.canAskAgain === false ? "non" : "?";
+  } catch {
+    return "?";
+  }
+}
+
 // L'application parle, et on attend la fin de la phrase.
 export function parler(texte: string): Promise<void> {
   return new Promise((resolve) => {
@@ -21,8 +46,8 @@ export function parler(texte: string): Promise<void> {
       clearTimeout(secours);
       resolve();
     };
-    Speech.speak(texte, {
-      language: "fr-FR",
+    speakFr(texte, {
+      ...optionsVoix(),
       onDone: fini,
       onStopped: fini,
       onError: fini,
