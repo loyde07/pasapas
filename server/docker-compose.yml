@@ -1,0 +1,18 @@
+# Lancer le serveur :  docker compose up --build
+# L'arrêter         :  docker compose down
+name: navo
+
+services:
+  serveur:
+    build: .
+    container_name: navo-serveur
+    ports:
+      - 3000:3000
+    environment:
+      # Adresse e-mail de contact, demandée par Nominatim (aucun mot de passe ici)
+      - CONTACT=${CONTACT:-}
+      # 1 si le serveur est derrière un hébergeur ou un proxy https, sinon vide
+      - TRUST_PROXY=${TRUST_PROXY:-}
+      # Nombre de demandes permises par minute et par appareil
+      - LIMITE_MINUTE=${LIMITE_MINUTE:-120}
+    restart: unless-stopped
