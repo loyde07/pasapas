@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/ui": "~58.2.1",
+    "@expo/vector-icons": "^15.0.2",
     "@maplibre/maplibre-react-native": "^11.5.2",
     "expo": "~58.1.5",
     "expo-battery": "~58.0.4",
@@ -49,7 +50,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-        "test": "tsx tests/conversion.test.ts && tsx tests/detection.test.ts && tsx tests/marche.test.ts && tsx tests/adresses.test.ts"
+    "test": "tsx tests/conversion.test.ts && tsx tests/detection.test.ts && tsx tests/marche.test.ts && tsx tests/adresses.test.ts"
   },
   "private": true
 }
