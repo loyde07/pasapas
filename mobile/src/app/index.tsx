@@ -1,109 +1,88 @@
-import { router } from "expo-router";
+import { router, Stack, useFocusEffect } from "expo-router";
 import * as Speech from "expo-speech";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { speakFr } from "../voix/parole";
+import { useCallback, useEffect, useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { couleursDuLieu, symboleDuLieu } from "../constantes/images";
+import { Lieu, listerLieux } from "../db/lieux";
+import { EcranBase, GrosBouton, Icone, TuileLieu, direPuisAgir } from "../composants/Ui";
+import { autorisationsFaites, optionsVoix, tutoFait } from "../reglages";
+import { COULEURS } from "../theme";
 
-const ROSE = "#E91E63";
-const ROUGE = "#B71C1C";
-
-function GrosBouton(props: { emoji: string; texte: string; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={props.onPress}
-      accessibilityRole="button"
-      accessibilityLabel={props.texte}
-      style={{
-        backgroundColor: ROSE,
-        borderRadius: 28,
-        paddingVertical: 30,
-        alignItems: "center",
-        gap: 8,
-      }}
-    >
-      <Text style={{ fontSize: 68 }}>{props.emoji}</Text>
-      <Text style={{ color: "#FFFFFF", fontSize: 30, fontWeight: "bold" }}>
-        {props.texte}
-      </Text>
-    </Pressable>
-  );
-}
-
-function PetitBouton(props: { emoji: string; texte: string; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={props.onPress}
-      accessibilityRole="button"
-      accessibilityLabel={props.texte}
-      style={{ alignItems: "center", padding: 8, flex: 1 }}
-    >
-      <Text style={{ fontSize: 40 }}>{props.emoji}</Text>
-      <Text style={{ fontSize: 16, marginTop: 2 }}>{props.texte}</Text>
-    </Pressable>
-  );
+function dire(texte: string) {
+  Speech.stop();
+  speakFr(texte, { ...optionsVoix() });
 }
 
 export default function Accueil() {
-  function parler() {
-    Speech.stop();
-    Speech.speak("Bonjour ! Je vais t'aider à prendre le bus.", {
-      language: "fr-FR",
-    });
-  }
+  const [lieux, setLieux] = useState<Lieu[]>([]);
+
+  // Première ouverture : tutoriel (US-101), puis autorisations (US-102)
+  useEffect(() => {
+    if (!tutoFait()) router.replace("/bienvenue");
+    else if (!autorisationsFaites()) router.replace("/autorisations");
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      listerLieux().then((l) => setLieux(l.slice(0, 4)));
+    }, [])
+  );
+
+  const voix =
+    "Bonjour ! Où allez-vous ? " +
+    (lieux.length > 0
+      ? "Touchez un dessin pour y aller. Touchez le petit haut-parleur pour entendre le nom du lieu. Ou touchez le grand bouton rond avec le micro, en bas, et dites où vous voulez aller. "
+      : "Vous n'avez pas encore de lieu. Touchez Autres lieux pour en ajouter. ") +
+    "Le bouton rouge en bas, c'est pour de l'aide.";
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#FFFFFF", paddingTop: 50 }}>
-      {/* Bouton d'aide : toujours en haut, toujours visible */}
-      <Pressable
-        onPress={() => router.push("/aide")}
-        accessibilityRole="button"
-        accessibilityLabel="J'ai besoin d'aide"
-        style={{
-          backgroundColor: ROUGE,
-          marginHorizontal: 24,
-          borderRadius: 24,
-          paddingVertical: 18,
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 14,
-        }}
-      >
-        <Text style={{ fontSize: 48 }}>🆘</Text>
-        <Text style={{ color: "#FFFFFF", fontSize: 26, fontWeight: "bold" }}>
-          J'ai besoin d'aide
-        </Text>
+    <EcranBase phrase="Où allez-vous ?" voix={voix} retour={false}>
+      <Stack.Screen options={{ headerShown: false }} />
+
+      {lieux.length > 0 && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
+          {lieux.map((l) => {
+            const c = couleursDuLieu(l.icone);
+            return (
+              <TuileLieu
+                key={l.id}
+                icone={symboleDuLieu(l.icone)}
+                nom={l.nom}
+                fond={c.fond}
+                trait={c.trait}
+                onEcouter={() => dire(l.nom)}
+                onPress={() => router.push({ pathname: "/trajet", params: { id: String(l.id) } })}
+              />
+            );
+          })}
+        </View>
+      )}
+
+      {lieux.length === 0 && (
+        <GrosBouton
+          icone="add"
+          texte="Ajouter un lieu"
+          ton="vert"
+          pointe
+          haut={84}
+          confirmer="Bouton vert, ajouter un lieu. Si vous touchez encore, vous enregistrez un nouvel endroit, par exemple votre maison."
+          onPress={() => router.push("/ajouter-lieu")}
+        />
+      )}
+
+      <GrosBouton
+        icone="travel-explore"
+        texte="Autres lieux"
+        ton="contour"
+        haut={64}
+        confirmer="Bouton Autres lieux. Si vous touchez encore, vous voyez tous vos lieux enregistrés, et vous pouvez en ajouter."
+        onPress={() => router.push("/lieux")}
+      />
+
+      <Pressable onPress={() => router.push("/test-suivi")} style={{ alignSelf: "center", padding: 12 }}>
+        <Text style={{ color: COULEURS.gris, fontSize: 14 }}>Test (développeuse)</Text>
       </Pressable>
-
-      {/* Les deux grandes actions */}
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 24, gap: 24, justifyContent: "center", flexGrow: 1 }}
-      >
-        <GrosBouton
-          emoji="🚌"
-          texte="Aller quelque part"
-          onPress={() => router.push("/destination")}
-        />
-        <GrosBouton
-          emoji="⭐"
-          texte="Mes lieux"
-          onPress={() => router.push("/lieux")}
-        />
-      </ScrollView>
-
-      {/* Barre du bas */}
-      <View
-        style={{
-          flexDirection: "row",
-          borderTopWidth: 1,
-          borderTopColor: "#DDDDDD",
-          paddingBottom: 16,
-          paddingTop: 8,
-        }}
-      >
-        <PetitBouton emoji="🔊" texte="Écouter" onPress={parler} />
-        <PetitBouton emoji="👤" texte="Mes proches" onPress={() => router.push("/contact")} />
-        <PetitBouton emoji="🧪" texte="Test" onPress={() => router.push("/carte-test")} />
-      </View>
-    </View>
+    </EcranBase>
   );
 }
