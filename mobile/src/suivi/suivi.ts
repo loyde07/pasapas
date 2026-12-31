@@ -1,4 +1,5 @@
 import * as Location from "expo-location";
+import { permissionPosition } from "../api/position";
 import * as SQLite from "expo-sqlite";
 import * as TaskManager from "expo-task-manager";
 
@@ -57,7 +58,7 @@ TaskManager.defineTask(NOM_TACHE_SUIVI, async ({ data, error }) => {
 export type ResultatDemarrage = "ok" | "refus-position" | "refus-arriere-plan";
 
 export async function demarrerSuivi(): Promise<ResultatDemarrage> {
-  const premier = await Location.requestForegroundPermissionsAsync();
+  const premier = await permissionPosition();
   if (premier.status !== "granted") return "refus-position";
 
   // Android demande ici de choisir « Toujours autoriser »
