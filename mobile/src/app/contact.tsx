@@ -1,23 +1,29 @@
-import { useEffect, useState } from "react";
-import { Alert, Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { router } from "expo-router";
+import { useCallback, useState } from "react";
+import { Linking, Pressable, Text, View } from "react-native";
+import { useFocusEffect } from "expo-router";
 import * as Speech from "expo-speech";
+import { speakFr } from "../voix/parole";
+import { optionsVoix } from "../reglages";
 import {
   ICONES,
+  nettoyerNumero,
   MAX_CONTACTS,
   ajouterContact,
   listerContacts,
   modifierContact,
+  numeroLu,
   numeroValide,
   supprimerContact,
   type Contact,
 } from "../db/contact";
+import BoutonMicro from "../composants/BoutonMicro";
+import { BoutonEcouter, Champ, EcranBase, Etiquette, GrandRond, GrosBouton, Icone, Message, PastilleImage } from "../composants/Ui";
+import { IMAGES_PROCHES, imageDuProche } from "../composants/pictos";
+import { COULEURS } from "../theme";
 
-const ROSE = "#E91E63";
-
-function direNom(nom: string) {
+function dire(texte: string) {
   Speech.stop();
-  Speech.speak(nom, { language: "fr-FR" });
+  speakFr(texte, { ...optionsVoix() });
 }
 
 export default function EcranContact() {
@@ -28,6 +34,7 @@ export default function EcranContact() {
   const [nom, setNom] = useState("");
   const [telephone, setTelephone] = useState("");
   const [icone, setIcone] = useState(ICONES[0]);
+  const [message, setMessage] = useState("");
 
   async function recharger() {
     const liste = await listerContacts();
@@ -37,15 +44,15 @@ export default function EcranContact() {
     setNom("");
     setTelephone("");
     setIcone(ICONES[0]);
+    setMessage("");
     setCharge(true);
   }
 
-  useEffect(() => {
-    recharger();
-    return () => {
-      Speech.stop();
-    };
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      recharger();
+    }, [])
+  );
 
   function nouvelle() {
     setIdEnCours(null);
@@ -59,19 +66,22 @@ export default function EcranContact() {
     setIdEnCours(c.id);
     setNom(c.nom);
     setTelephone(c.telephone);
-    setIcone(ICONES.includes(c.icone) ? c.icone : ICONES[0]);
+    setIcone(imageDuProche(c.icone).id);
     setEdition(true);
   }
 
   async function sauver() {
     if (nom.trim().length === 0 || !numeroValide(telephone)) {
-      Alert.alert("Il manque quelque chose", "Écris un prénom et un numéro de téléphone.");
+      setMessage("Écrivez un prénom et un numéro de téléphone.");
+      dire("Écrivez un prénom et un numéro de téléphone.");
       return;
     }
     if (idEnCours === null) {
       const ok = await ajouterContact(nom, telephone, icone);
       if (!ok) {
-        Alert.alert("C'est complet", "Tu peux garder 3 personnes au maximum.");
+        setMessage("C'est complet : 3 personnes au maximum.");
+        dire("C'est complet. Vous pouvez garder trois personnes au maximum.");
+        return;
       }
     } else {
       await modifierContact(idEnCours, nom, telephone, icone);
@@ -80,133 +90,141 @@ export default function EcranContact() {
   }
 
   function appeler(c: Contact) {
-    Speech.stop();
-    Speech.speak("J'appelle " + c.nom, { language: "fr-FR" });
+    dire("J'appelle " + c.nom);
     Linking.openURL("tel:" + c.telephone);
   }
 
-  function effacer(c: Contact) {
-    Alert.alert("Supprimer ?", "Tu veux enlever " + c.nom + " ?", [
-      { text: "Non", style: "cancel" },
-      {
-        text: "Oui, supprimer",
-        style: "destructive",
-        onPress: async () => {
-          await supprimerContact(c.id);
-          await recharger();
-        },
-      },
-    ]);
+  async function effacer(c: Contact) {
+    await supprimerContact(c.id);
+    dire(c.nom + " est enlevé.");
+    await recharger();
   }
 
-  if (!charge) return <View style={{ flex: 1, backgroundColor: "white" }} />;
+  if (!charge) return <View style={{ flex: 1, backgroundColor: COULEURS.fond }} />;
+
+  const voix = edition
+    ? "Choisissez une image. Dites ou écrivez le prénom, puis écrivez le numéro de téléphone. Ensuite, touchez le bouton vert pour enregistrer."
+    : "Voici vos proches. Touchez le petit haut-parleur pour entendre un prénom. Touchez le téléphone vert pour appeler.";
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: "white" }}
-      contentContainerStyle={{ padding: 24, paddingTop: 60 }}
-    >
-      <Pressable onPress={() => router.back()}>
-        <Text style={{ fontSize: 28 }}>⬅️</Text>
-      </Pressable>
-
-      <Text style={{ fontSize: 26, fontWeight: "bold", marginTop: 16 }}>
-        👤 Mes personnes de confiance
-      </Text>
-
+    <EcranBase phrase="Mes proches" voix={voix}>
       {edition ? (
-        <View style={{ marginTop: 24, gap: 14 }}>
-          <Text style={{ fontSize: 18 }}>Image</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-            {ICONES.map((i) => (
-              <Pressable
-                key={i}
-                onPress={() => setIcone(i)}
-                style={{
-                  borderWidth: 3,
-                  borderColor: i === icone ? ROSE : "#DDDDDD",
-                  borderRadius: 14,
-                  padding: 8,
+        <View style={{ gap: 14 }}>
+          <Etiquette texte="Quelle image ?" icone="image" />
+          <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 10, justifyContent: "space-between" }}>
+            {IMAGES_PROCHES.map((i) => (
+              <PastilleImage
+                key={i.id}
+                icone={i.symbole}
+                nom={i.nom}
+                fond={i.fond}
+                trait={i.trait}
+                choisi={i.id === icone}
+                onPress={() => {
+                  setIcone(i.id);
+                  dire(i.nom);
                 }}
-              >
-                <Text style={{ fontSize: 40 }}>{i}</Text>
-              </Pressable>
+              />
             ))}
           </View>
 
-          <Text style={{ fontSize: 18 }}>Prénom</Text>
-          <TextInput
-            value={nom}
-            onChangeText={setNom}
-            placeholder="Ex : Maman"
-            style={{ borderWidth: 2, borderColor: ROSE, borderRadius: 12, padding: 14, fontSize: 20 }}
+          <Etiquette texte="Prénom" icone="person" />
+          <BoutonMicro
+            petit="Dire le prénom"
+            invite="Dites le prénom de la personne."
+            onTexte={(dit) => {
+              const p = dit.trim().charAt(0).toUpperCase() + dit.trim().slice(1);
+              setNom(p);
+              dire("Le prénom est : " + p);
+            }}
           />
-          <Text style={{ fontSize: 18 }}>Numéro de téléphone</Text>
-          <TextInput
-            value={telephone}
-            onChangeText={setTelephone}
-            placeholder="Ex : 0470 12 34 56"
-            keyboardType="phone-pad"
-            style={{ borderWidth: 2, borderColor: ROSE, borderRadius: 12, padding: 14, fontSize: 20 }}
-          />
-          <Pressable
+          <Champ valeur={nom} onChange={setNom} placeholder="Ex : Maman" icone="edit" />
+          <Etiquette texte="Numéro de téléphone" icone="call" />
+          <Champ valeur={telephone} onChange={setTelephone} placeholder="Ex : 0470 12 34 56" icone="dialpad" clavier="phone-pad" />
+          <Message texte={message} />
+          <GrosBouton
+            icone="check"
+            texte="Enregistrer"
+            ton="vert"
+            haut={72}
+            confirmer={
+              nom.trim() !== "" && numeroValide(telephone)
+                ? "Bouton vert, enregistrer. Si vous touchez encore, j'enregistre " + nom.trim() + ", numéro " + numeroLu(nettoyerNumero(telephone)) + "."
+                : "Bouton vert, enregistrer. Il manque le prénom ou le numéro."
+            }
             onPress={sauver}
-            style={{ backgroundColor: ROSE, borderRadius: 16, padding: 18, alignItems: "center" }}
-          >
-            <Text style={{ color: "white", fontSize: 22, fontWeight: "bold" }}>✅ Enregistrer</Text>
-          </Pressable>
+          />
           {contacts.length > 0 && (
-            <Pressable onPress={recharger} style={{ alignItems: "center", padding: 10 }}>
-              <Text style={{ fontSize: 18 }}>Annuler</Text>
-            </Pressable>
+            <GrosBouton icone="close" texte="Annuler" ton="contour" onPress={recharger} />
           )}
         </View>
       ) : (
-        <View style={{ marginTop: 24, gap: 20 }}>
+        <View style={{ gap: 14 }}>
           {contacts.map((c) => (
             <View
               key={c.id}
-              style={{ borderWidth: 2, borderColor: ROSE, borderRadius: 18, padding: 16, gap: 12 }}
+              style={{
+                backgroundColor: COULEURS.blanc,
+                borderRadius: 10,
+                borderWidth: 2,
+                borderColor: COULEURS.ligne,
+                padding: 12,
+                gap: 10,
+              }}
             >
-              {/* Appuyer sur l'image ou le nom : le prénom est prononcé */}
-              <Pressable
-                onPress={() => direNom(c.nom)}
-                style={{ flexDirection: "row", alignItems: "center", gap: 16 }}
-              >
-                <Text style={{ fontSize: 64 }}>{c.icone}</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                <GrandRond icone={imageDuProche(c.icone).symbole} fond={imageDuProche(c.icone).fond} trait={imageDuProche(c.icone).trait} taille={64} />
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 30, fontWeight: "bold" }}>{c.nom}</Text>
-                  <Text style={{ fontSize: 16, color: "#757575" }}>{c.telephone}</Text>
+                  <Text style={{ fontSize: 26, fontWeight: "700", color: COULEURS.encre }} numberOfLines={1}>
+                    {c.nom}
+                  </Text>
+                  <Text style={{ fontSize: 15, color: COULEURS.gris }}>{c.telephone}</Text>
                 </View>
-                <Text style={{ fontSize: 28 }}>🔊</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => appeler(c)}
-                style={{ backgroundColor: ROSE, borderRadius: 14, padding: 18, alignItems: "center" }}
-              >
-                <Text style={{ color: "white", fontSize: 24, fontWeight: "bold" }}>📞 Appeler</Text>
-              </Pressable>
-              <View style={{ flexDirection: "row", justifyContent: "space-around" }}>
-                <Pressable onPress={() => changer(c)} style={{ padding: 8 }}>
-                  <Text style={{ fontSize: 18 }}>✏️ Changer</Text>
+                <BoutonEcouter libelle={"Écouter : " + c.nom} onPress={() => dire(c.nom)} />
+                <Pressable
+                  onPress={() => appeler(c)}
+                  accessibilityRole="button"
+                  accessibilityLabel={"Appeler " + c.nom}
+                  style={{
+                    width: 64,
+                    height: 64,
+                    borderRadius: 12,
+                    backgroundColor: COULEURS.vert,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Icone nom="call" taille={32} couleur={COULEURS.blanc} />
                 </Pressable>
-                <Pressable onPress={() => effacer(c)} style={{ padding: 8 }}>
-                  <Text style={{ fontSize: 18 }}>🗑 Supprimer</Text>
-                </Pressable>
+              </View>
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <GrosBouton
+                  flex
+                  haut={60}
+                  icone="edit"
+                  texte="Modifier"
+                  ton="contour"
+                  confirmer={"Bouton Modifier. Si vous touchez encore, vous pouvez changer l'image, le prénom ou le numéro de " + c.nom + "."}
+                  onPress={() => changer(c)}
+                />
+                <GrosBouton
+                  flex
+                  haut={60}
+                  icone="delete"
+                  texte="Supprimer"
+                  ton="contour"
+                  confirmer={"Bouton Supprimer. Si vous touchez encore, j'enlève " + c.nom + " pour toujours. Vous ne pourrez pas le retrouver."}
+                  onPress={() => effacer(c)}
+                />
               </View>
             </View>
           ))}
 
           {contacts.length < MAX_CONTACTS && (
-            <Pressable
-              onPress={nouvelle}
-              style={{ borderWidth: 2, borderColor: ROSE, borderRadius: 16, padding: 16, alignItems: "center" }}
-            >
-              <Text style={{ fontSize: 20 }}>➕ Ajouter une personne</Text>
-            </Pressable>
+            <GrosBouton icone="add" texte="Ajouter un proche" ton="contour" confirmer="Bouton Ajouter un proche. Si vous touchez encore, vous ajoutez une personne de confiance." onPress={nouvelle} />
           )}
         </View>
       )}
-    </ScrollView>
+    </EcranBase>
   );
 }

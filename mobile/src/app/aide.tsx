@@ -1,131 +1,146 @@
-import { useCallback, useEffect, useState } from "react";
-import { Alert, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
-import * as Location from "expo-location";
-import * as Speech from "expo-speech";
+import { useCallback, useState } from "react";
+import { Linking, Pressable, Text, View } from "react-native";
 import { listerContacts, type Contact } from "../db/contact";
+import { dire, EcranBase, EtatPlein, GrandRond, GrosBouton, Icone, Message } from "../composants/Ui";
+import { imageDuProche } from "../composants/pictos";
+import { COULEURS } from "../theme";
 
-const ROSE = "#E91E63";
-const ROUGE = "#B71C1C";
-
+// « Qui appeler ? » : un grand bouton par proche, et le 112 en rouge.
 export default function EcranAide() {
   const [contacts, setContacts] = useState<Contact[]>([]);
-  const [enCours, setEnCours] = useState(false);
+  const [charge, setCharge] = useState(false);
+  const [message, setMessage] = useState("");
+  const [confirme112, setConfirme112] = useState(false);
 
-  // Recharge la liste à chaque fois qu'on revient sur cet écran.
   useFocusEffect(
     useCallback(() => {
-      listerContacts().then(setContacts);
+      setConfirme112(false);
+      listerContacts().then((l) => {
+        setContacts(l);
+        setCharge(true);
+      });
     }, [])
   );
 
-  useEffect(() => {
-    Speech.speak("Tu as besoin d'aide ? Choisis une personne à appeler.", { language: "fr-FR" });
-    return () => {
-      Speech.stop();
-    };
-  }, []);
-
   function appeler(c: Contact) {
-    Speech.speak("J'appelle " + c.nom, { language: "fr-FR" });
+    dire("J'appelle " + c.nom);
     Linking.openURL("tel:" + c.telephone);
   }
-    function direNom(c: Contact) {
-    Speech.stop();
-    Speech.speak(c.nom, { language: "fr-FR" });
+
+  // Le partage de la position n'est pas encore prêt (prévu dans une version suivante).
+  function envoyerPosition() {
+    const texte = "Cette fonction n'est pas encore prête. Pour l'instant, appelez votre proche.";
+    setMessage("Pas encore prêt : bientôt.");
+    dire(texte);
   }
 
-  async function envoyerPosition(c: Contact) {
-    const droit = await Location.requestForegroundPermissionsAsync();
-    if (droit.status !== "granted") {
-      Alert.alert("Position impossible", "L'application a besoin de ta position pour l'envoyer.");
-      return;
-    }
-    setEnCours(true);
-    try {
-      const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const lien = "https://maps.google.com/?q=" + p.coords.latitude + "," + p.coords.longitude;
-      const texte = "J'ai besoin d'aide. Voici où je suis : " + lien;
-      const separateur = Platform.OS === "ios" ? "&" : "?";
-      await Linking.openURL("sms:" + c.telephone + separateur + "body=" + encodeURIComponent(texte));
-    } catch {
-      Alert.alert("Position impossible", "Je n'arrive pas à trouver où tu es. Essaie d'appeler.");
-    } finally {
-      setEnCours(false);
-    }
+  const voix = confirme112
+    ? "Voulez-vous appeler le 112 ? Pour appeler, touchez le grand bouton rouge, puis touchez encore. Pour annuler, touchez le bouton blanc, puis touchez encore."
+    : contacts.length === 0
+    ? "Vous n'avez pas encore de proche. Touchez le bouton vert pour en ajouter un. Le bouton rouge appelle le 112, en cas de danger."
+    : "Qui voulez-vous appeler ? Touchez le prénom d'un proche pour l'appeler. Le bouton rouge appelle le 112, en cas de danger.";
+
+  // ─────────── Confirmation du 112 ───────────
+  if (confirme112) {
+    return (
+      <EcranBase
+        phrase="Appeler le 112 ?"
+        voix={voix}
+        sansBarre
+        bas={
+          <View style={{ gap: 10 }}>
+            <GrosBouton
+              icone="sos"
+              texte="Oui, appeler le 112"
+              ton="rouge"
+              haut={84}
+              pointe
+              confirmer="Bouton rouge, appeler le 112. Si vous touchez encore, j'appelle les secours maintenant."
+              onPress={() => Linking.openURL("tel:112")}
+            />
+            <GrosBouton
+              icone="close"
+              texte="Non"
+              ton="contour"
+              confirmer="Bouton blanc, non. Si vous touchez encore, je n'appelle pas le 112 et je reviens en arrière."
+              onPress={() => setConfirme112(false)}
+            />
+          </View>
+        }
+      >
+        <EtatPlein icone="sos" fond="#FFE3E3" trait={COULEURS.rouge} titre="Danger : ambulance, police, pompiers" />
+      </EcranBase>
+    );
   }
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: "white" }}
-      contentContainerStyle={{ padding: 24, paddingTop: 60, gap: 20 }}
+    <EcranBase
+      phrase="Qui appeler ?"
+      voix={voix}
+      sansBarre
+      bas={
+        <View style={{ gap: 10 }}>
+          <GrosBouton direct icone="sos" texte="112 · Danger" ton="rouge" haut={76} onPress={() => { setConfirme112(true); dire("Voulez-vous appeler le 112 ?"); }} />
+          <GrosBouton
+            icone="close"
+            texte="Fermer"
+            ton="contour"
+            confirmer="Bouton Fermer. Si vous touchez encore, je ferme cette page et vous revenez où vous étiez."
+            onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+          />
+        </View>
+      }
     >
-      <Pressable onPress={() => router.back()}>
-        <Text style={{ fontSize: 28 }}>⬅️</Text>
-      </Pressable>
+      <Message texte={message} />
 
-      <Text style={{ fontSize: 28, fontWeight: "bold" }}>🆘 J'ai besoin d'aide</Text>
-
-      {contacts.length === 0 ? (
-        <Pressable
-          onPress={() => router.push("/contact")}
-          style={{ borderWidth: 2, borderColor: ROSE, borderRadius: 16, padding: 20, alignItems: "center" }}
-        >
-          <Text style={{ fontSize: 20, textAlign: "center" }}>
-            👤 Ajoute d'abord une personne de confiance
-          </Text>
-        </Pressable>
-      ) : (
-        contacts.map((c) => (
-          <View
-            key={c.id}
-            style={{ borderWidth: 2, borderColor: ROSE, borderRadius: 18, padding: 16, gap: 12 }}
-          >
-                        <Pressable
-              onPress={() => direNom(c)}
-              style={{ flexDirection: "row", alignItems: "center", gap: 16 }}
-            >
-              <Text style={{ fontSize: 64 }}>{c.icone}</Text>
-              <Text style={{ fontSize: 32, fontWeight: "bold", flex: 1 }}>{c.nom}</Text>
-              <Text style={{ fontSize: 28 }}>🔊</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => appeler(c)}
-              style={{ backgroundColor: ROSE, borderRadius: 14, padding: 18, alignItems: "center" }}
-            >
-              <Text style={{ color: "white", fontSize: 24, fontWeight: "bold" }}>📞 Appeler</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => envoyerPosition(c)}
-              disabled={enCours}
-              style={{
-                borderWidth: 2,
-                borderColor: ROSE,
-                borderRadius: 14,
-                padding: 16,
-                alignItems: "center",
-                opacity: enCours ? 0.5 : 1,
-              }}
-            >
-              <Text style={{ fontSize: 20 }}>
-                {enCours ? "⏳ Je cherche où tu es…" : "💬 Envoyer ma position"}
-              </Text>
-            </Pressable>
-          </View>
-        ))
+      {charge && contacts.length === 0 && (
+        <>
+          <EtatPlein icone="group" titre="Aucun proche" detail="Ajoutez une personne de confiance." />
+          <GrosBouton icone="add" texte="Ajouter un proche" ton="vert" haut={76} pointe onPress={() => router.push("/contact")} />
+        </>
       )}
 
-      <View style={{ height: 2, backgroundColor: "#DDD", marginVertical: 8 }} />
-
-      <Text style={{ fontSize: 18, textAlign: "center" }}>
-        Danger : ambulance, police, pompiers
-      </Text>
-      <Pressable
-        onPress={() => Linking.openURL("tel:112")}
-        style={{ backgroundColor: ROUGE, borderRadius: 16, padding: 22, alignItems: "center" }}
-      >
-        <Text style={{ color: "white", fontSize: 28, fontWeight: "bold" }}>🚨 Appeler le 112</Text>
-      </Pressable>
-    </ScrollView>
+      {contacts.map((c) => {
+        const image = imageDuProche(c.icone);
+        return (
+          <View key={c.id} style={{ borderRadius: 12, backgroundColor: COULEURS.vert, padding: 14, gap: 12 }}>
+            <Pressable
+              onPress={() => appeler(c)}
+              accessibilityRole="button"
+              accessibilityLabel={"Appeler " + c.nom}
+              style={{ flexDirection: "row", alignItems: "center", gap: 14 }}
+            >
+              <GrandRond icone={image.symbole} fond="rgba(255,255,255,0.9)" trait={image.trait} taille={84} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 32, fontWeight: "700", color: COULEURS.blanc }} numberOfLines={1}>{c.nom}</Text>
+                <Text style={{ fontSize: 16, fontWeight: "700", color: "rgba(255,255,255,0.85)" }}>Toucher pour appeler</Text>
+              </View>
+              <Icone nom="call" taille={44} couleur={COULEURS.blanc} />
+            </Pressable>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <Pressable
+                onPress={() => dire(c.nom)}
+                accessibilityRole="button"
+                accessibilityLabel={"Écouter : " + c.nom}
+                style={{ flex: 1, height: 52, borderRadius: 8, backgroundColor: "rgba(255,255,255,0.2)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
+              >
+                <Icone nom="volume-up" taille={26} couleur={COULEURS.blanc} />
+                <Text style={{ color: COULEURS.blanc, fontSize: 17, fontWeight: "700" }}>Écouter</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => envoyerPosition()}
+                                accessibilityRole="button"
+                accessibilityLabel={"Envoyer ma position à " + c.nom}
+                style={{ flex: 2, height: 52, borderRadius: 8, backgroundColor: "rgba(255,255,255,0.2)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, opacity: 0.6 }}
+              >
+                <Icone nom="my-location" taille={26} couleur={COULEURS.blanc} />
+                <Text style={{ color: COULEURS.blanc, fontSize: 17, fontWeight: "700" }}>Envoyer ma position · bientôt</Text>
+              </Pressable>
+            </View>
+          </View>
+        );
+      })}
+    </EcranBase>
   );
 }
