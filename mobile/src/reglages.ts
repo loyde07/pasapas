@@ -1,13 +1,37 @@
 // Les réglages simples, gardés dans le téléphone (même quand on ferme l'appli).
-import Storage from "expo-sqlite/kv-store";
+// Ils sont rangés dans la base SQLite de l'appli (pasapas.db), dans la table « reglages » :
+// une ligne par réglage, avec son nom (cle) et sa valeur.
+import * as SQLite from "expo-sqlite";
 import { useEffect, useState } from "react";
 
-let guideVocal = true;
+// ───────── Ouverture de la base et création de la table (une seule fois, au démarrage) ─────────
+let db: SQLite.SQLiteDatabase | null = null;
 try {
-  guideVocal = Storage.getItemSync("guideVocal") !== "non";
+  db = SQLite.openDatabaseSync("pasapas.db");
+  db.execSync("CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY NOT NULL, valeur TEXT NOT NULL);");
 } catch {
-  guideVocal = true;
+  db = null; // on garde au moins les choix pendant que l'appli est ouverte
 }
+
+// ───────── Petites aides pour lire / écrire un réglage ─────────
+function lire(cle: string): string | null {
+  try {
+    const ligne = db?.getFirstSync<{ valeur: string }>("SELECT valeur FROM reglages WHERE cle = ?", [cle]);
+    return ligne?.valeur ?? null;
+  } catch {
+    return null;
+  }
+}
+function ecrire(cle: string, valeur: string) {
+  try {
+    db?.runSync("INSERT OR REPLACE INTO reglages (cle, valeur) VALUES (?, ?)", [cle, valeur]);
+  } catch {
+    // on garde au moins le choix pendant que l'appli est ouverte
+  }
+}
+
+// ───────── Le guide vocal (allumé ou éteint) ─────────
+let guideVocal = lire("guideVocal") !== "non";
 
 const ecouteurs = new Set<(v: boolean) => void>();
 
@@ -17,11 +41,7 @@ export function guideVocalAllume(): boolean {
 
 export function changerGuideVocal(valeur: boolean) {
   guideVocal = valeur;
-  try {
-    Storage.setItemSync("guideVocal", valeur ? "oui" : "non");
-  } catch {
-    // on garde au moins le choix pendant que l'appli est ouverte
-  }
+  ecrire("guideVocal", valeur ? "oui" : "non");
   ecouteurs.forEach((f) => f(valeur));
 }
 
@@ -36,22 +56,6 @@ export function useGuideVocal(): boolean {
     };
   }, []);
   return v;
-}
-
-// ───────── Petites aides pour lire / écrire un réglage ─────────
-function lire(cle: string): string | null {
-  try {
-    return Storage.getItemSync(cle);
-  } catch {
-    return null;
-  }
-}
-function ecrire(cle: string, valeur: string) {
-  try {
-    Storage.setItemSync(cle, valeur);
-  } catch {
-    // on garde au moins le choix pendant que l'appli est ouverte
-  }
 }
 
 // ───────── Le tutoriel et les autorisations : déjà vus ? ─────────
