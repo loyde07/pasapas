@@ -1,0 +1,75 @@
+# Pipeline d'intégration continue de Navo.
+# À chaque envoi de code sur GitHub, un robot vérifie le serveur, l'application et l'image Docker.
+name: CI
+
+# QUAND le robot se met au travail
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: # on peut aussi le lancer à la main depuis l'onglet Actions
+
+# Le robot peut seulement lire le code (pas le modifier)
+permissions:
+  contents: read
+
+# Si on envoie deux fois de suite, on arrête l'ancienne vérification
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 1. Le serveur : types, tests, compilation
+  serveur:
+    name: Serveur (types, tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  # 2. L'application : types et tests de logique
+  mobile:
+    name: Application (types, tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+
+  # 3. Docker : l'image se construit, le conteneur démarre et répond
+  docker:
+    name: Docker (image et démarrage)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire l'image
+        run: docker build -t navo-serveur ./server
+      - name: Démarrer le conteneur et appeler /sante
+        run: |
+          docker run -d --name navo -p 3000:3000 navo-serveur
+          sleep 5
+          curl --fail --silent --show-error http://localhost:3000/sante
+      - name: Afficher les journaux du conteneur si ça échoue
+        if: failure()
+        run: docker logs navo
