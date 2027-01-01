@@ -4,7 +4,6 @@ import { speakFr } from "../voix/parole";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Linking, Text, View } from "react-native";
-import { arreterSuivi } from "../suivi/suivi";
 import { permissionPosition } from "../api/position";
 import { demanderMicro, etatMicro } from "../voix/ecoute";
 import { BoutonIcone, EcranBase, GrosBouton, Icone } from "../composants/Ui";
@@ -61,11 +60,6 @@ export default function Parametres() {
     if (position === "oui") {
       changerConsentPosition("non");
       setPosition("non");
-      try {
-        await arreterSuivi();
-      } catch {
-        // pas de suivi en cours : rien à arrêter
-      }
       setMessage("Vous avez retiré votre accord. Navo n'utilise plus votre position.");
       dire(REGLAGES.positionRetiree);
       return;

@@ -2,12 +2,11 @@ import { router, Stack, useFocusEffect } from "expo-router";
 import * as Speech from "expo-speech";
 import { speakFr } from "../voix/parole";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
 import { couleursDuLieu, symboleDuLieu } from "../constantes/images";
 import { Lieu, listerLieux } from "../db/lieux";
 import { EcranBase, GrosBouton, Icone, TuileLieu, direPuisAgir } from "../composants/Ui";
 import { autorisationsFaites, optionsVoix, tutoFait } from "../reglages";
-import { COULEURS } from "../theme";
 
 function dire(texte: string) {
   Speech.stop();
@@ -79,10 +78,6 @@ export default function Accueil() {
         confirmer="Bouton Autres lieux. Si vous touchez encore, vous voyez tous vos lieux enregistrés, et vous pouvez en ajouter."
         onPress={() => router.push("/lieux")}
       />
-
-      <Pressable onPress={() => router.push("/test-suivi")} style={{ alignSelf: "center", padding: 12 }}>
-        <Text style={{ color: COULEURS.gris, fontSize: 14 }}>Test (développeuse)</Text>
-      </Pressable>
     </EcranBase>
   );
 }
