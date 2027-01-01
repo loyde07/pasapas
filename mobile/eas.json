@@ -9,7 +9,13 @@
       "distribution": "internal"
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SERVEUR_URL": "https://navo-a9mk.onrender.com"
+      }
     },
     "production": {
       "autoIncrement": true
