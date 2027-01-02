@@ -38,13 +38,8 @@ import {
   type EtatMarche,
   type Parcours,
 } from "../guidage/marche";
-import { simuler } from "../guidage/simulation";
 import { trajetChoisi } from "../guidage/trajetEnCours";
 import { COULEURS } from "../theme";
-
-// Nombre de positions simulées par seconde.
-const RYTHMES = [0.5, 1, 5, 20];
-const NOMS_RYTHMES = ["Très lent", "Lent", "Rapide", "Très rapide"];
 
 const JAUNE_FOND = "#FFE7A3";
 const ROUGE_PALE = "#FFE3E3";
@@ -150,7 +145,6 @@ function Progression(props: { trajet: Trajet; courante: number }) {
 function Guide(props: { trajet: Trajet; nomDestination: string }) {
   const { trajet, nomDestination } = props;
   const phases = useMemo(() => creerPhases(trajet), [trajet]);
-  const echantillons = useMemo(() => simuler(trajet, { attente: 20 }), [trajet]);
 
   // Le chemin de chaque marche (rien pour les trajets en véhicule)
   const parcoursParEtape = useMemo<(Parcours | null)[]>(
@@ -160,18 +154,11 @@ function Guide(props: { trajet: Trajet; nomDestination: string }) {
 
   const etatRef = useRef<Etat>(etatInitial());
   const marcheRef = useRef<EtatMarche>(etatMarcheInitial());
-  const capSimuleRef = useRef<number | null>(null);
-  const indexRef = useRef(0);
   const [marche, setMarche] = useState<EtatMarche>(etatMarcheInitial());
   const [capTelephone, setCapTelephone] = useState<number | null>(null);
-  const [boussoleReelle, setBoussoleReelle] = useState(false);
-  const [capSimule, setCapSimule] = useState<number | null>(null);
   const [etat, setEtat] = useState<Etat>(etatInitial());
-  const [enMarche, setEnMarche] = useState(false);
-  const [rythme, setRythme] = useState(1);
   const [sansTicket, setSansTicket] = useState(false);
   const [arret, setArret] = useState(false);
-  const [outils, setOutils] = useState(false);
   const arretRef = useRef(false);
   arretRef.current = arret;
 
@@ -180,7 +167,7 @@ function Guide(props: { trajet: Trajet; nomDestination: string }) {
     setEtat(nouvel);
   }
 
-  // Une nouvelle position arrive (vraie ou simulée) : on met à jour la marche et l'étape du trajet.
+  // Une nouvelle position arrive (celle du GPS du téléphone) : on met à jour la marche et l'étape du trajet.
   // On s'arrête quand l'application attend une réponse de la personne.
   function traiter(mesure: Mesure) {
     const courant = etatRef.current;
@@ -198,43 +185,12 @@ function Guide(props: { trajet: Trajet; nomDestination: string }) {
   const traiterRef = useRef(traiter);
   traiterRef.current = traiter;
 
-  // La simulation (outils de test) : toutes les X millisecondes, une fausse position arrive.
-  useEffect(() => {
-    if (!enMarche) return;
-    const minuteur = setInterval(() => {
-      if (arretRef.current) return;
-      const courant = etatRef.current;
-      if (phases[courant.indexPhase].type === "ticket" || courant.suggestion === "monte") return;
-      const i = indexRef.current;
-      if (i >= echantillons.length) {
-        setEnMarche(false);
-        return;
-      }
-      // La boussole simulée : la direction dans laquelle le faux marcheur avance
-      if (i > 0) {
-        const a = echantillons[i - 1].vraiePosition;
-        const b = echantillons[i].vraiePosition;
-        const dx = (b.longitude - a.longitude) * Math.cos((b.latitude * Math.PI) / 180);
-        const dy = b.latitude - a.latitude;
-        if (Math.hypot(dx, dy) * 111320 > 1) {
-          const cap = ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
-          capSimuleRef.current = cap;
-          setCapSimule(cap);
-        }
-      }
-      traiterRef.current(echantillons[i].mesure);
-      indexRef.current = i + 1;
-    }, 1000 / RYTHMES[rythme]);
-    return () => clearInterval(minuteur);
-  }, [enMarche, rythme, echantillons, phases]);
-
   // LA VRAIE POSITION (US-401) : le téléphone envoie sa position, uniquement avec l'accord de la personne.
   const [sansPosition, setSansPosition] = useState(false);
   useEffect(() => {
     if (sansPosition) speakFr("Je n'ai pas votre accord pour la position. Je ne peux pas vous suivre. Allez dans les réglages pour donner votre accord.", { ...optionsVoix() });
   }, [sansPosition]);
   useEffect(() => {
-    if (enMarche) return; // la simulation est lancée : on ne mélange pas
     let abonnement: Location.LocationSubscription | null = null;
     let actif = true;
     (async () => {
@@ -266,7 +222,7 @@ function Guide(props: { trajet: Trajet; nomDestination: string }) {
       actif = false;
       if (abonnement) abonnement.remove();
     };
-  }, [enMarche]);
+  }, []);
 
   const phase = phases[etat.indexPhase];
   const etape: Etape | null = phase.indexEtape >= 0 ? trajet.etapes[phase.indexEtape] : null;
@@ -285,9 +241,9 @@ function Guide(props: { trajet: Trajet; nomDestination: string }) {
   const apresDescente = phase.type === "marcher" && precedente !== null && precedente.type === "rouler";
   const repriseDite = useRef(false);
   // Direction de la flèche : où je dois aller, moins la direction où je regarde
-  const capUtilise = boussoleReelle ? capTelephone : capSimule;
+  // La flèche utilise la boussole du téléphone (sans boussole : elle reste fixe).
   const angleFleche =
-    aPied && marche.cap !== null && capUtilise !== null ? angleRelatif(marche.cap - capUtilise) : 0;
+    aPied && marche.cap !== null && capTelephone !== null ? angleRelatif(marche.cap - capTelephone) : 0;
 
   // Nouvelle phase : on remet à zéro la question « pas de ticket » et le suivi de la marche.
   useEffect(() => {
@@ -348,18 +304,6 @@ function Guide(props: { trajet: Trajet; nomDestination: string }) {
       Vibration.cancel();
     };
   }, []);
-
-  function recommencer() {
-    setEnMarche(false);
-    indexRef.current = 0;
-    capSimuleRef.current = null;
-    setCapSimule(null);
-    marcheRef.current = etatMarcheInitial();
-    setMarche(etatMarcheInitial());
-    appliquer(etatInitial());
-  }
-
-  const attendUneReponse = phase.type === "ticket" || etat.suggestion === "monte";
 
   const nomArrivee = etape ? lieuArrivee(etape, nomDestination) : nomDestination;
   const reste = guide ? " Il reste " + distanceParlee(guide.distanceFin) + "." : "";
@@ -475,7 +419,7 @@ function Guide(props: { trajet: Trajet; nomDestination: string }) {
     >
       <Progression trajet={trajet} courante={etapeCourante} />
 
-      {sansPosition && !enMarche && (
+      {sansPosition && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 8, backgroundColor: COULEURS.jaune }}>
           <Icone nom="location-off" taille={30} couleur={COULEURS.encre} />
           <Text style={{ flex: 1, fontSize: 17, fontWeight: "700", color: COULEURS.encre }}>Position non autorisée : je ne peux pas vous suivre.</Text>
@@ -537,42 +481,6 @@ function Guide(props: { trajet: Trajet; nomDestination: string }) {
         <Icone nom="volume-up" taille={30} couleur={COULEURS.accent} />
       </Pressable>
 
-      {/* Outils de test : pour la développeuse, cachés par défaut */}
-      <Pressable
-        onPress={() => setOutils(!outils)}
-        accessibilityRole="button"
-        accessibilityLabel="Outils de test"
-        style={{ alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, padding: 6 }}
-      >
-        <Icone nom="science" taille={18} couleur={COULEURS.gris} />
-        <Text style={{ fontSize: 13, color: COULEURS.gris, fontWeight: "700" }}>Outils de test</Text>
-      </Pressable>
-      {outils && (
-        <View style={{ backgroundColor: COULEURS.blanc, borderRadius: 8, padding: 12, gap: 6, borderWidth: 2, borderColor: COULEURS.ligne }}>
-          <Text style={{ fontSize: 13, color: COULEURS.gris, textAlign: "center" }}>
-            Simulation — phase : {phase.type}
-            {etat.distanceCible !== null ? " — cible à " + Math.round(etat.distanceCible) + " m" : ""}
-            {attendUneReponse ? " — j'attends une réponse" : ""}
-          </Text>
-          <View style={{ flexDirection: "row", justifyContent: "space-around" }}>
-            <Pressable onPress={() => setEnMarche(!enMarche)} style={{ padding: 10 }}>
-              <Text style={{ fontSize: 17, fontWeight: "700", color: COULEURS.accent }}>{enMarche ? "Pause" : "Démarrer"}</Text>
-            </Pressable>
-            <Pressable onPress={() => setRythme((rythme + 1) % RYTHMES.length)} style={{ padding: 10 }}>
-              <Text style={{ fontSize: 17, fontWeight: "700", color: COULEURS.accent }}>{NOMS_RYTHMES[rythme]}</Text>
-            </Pressable>
-            <Pressable onPress={recommencer} style={{ padding: 10 }}>
-              <Text style={{ fontSize: 17, fontWeight: "700", color: COULEURS.accent }}>Recommencer</Text>
-            </Pressable>
-          </View>
-          <Pressable onPress={() => setBoussoleReelle(!boussoleReelle)} style={{ padding: 6, alignItems: "center" }}>
-            <Text style={{ fontSize: 15, color: COULEURS.encre }}>
-              Boussole : {boussoleReelle ? "du téléphone (tournez-vous !)" : "simulée"}
-              {boussoleReelle && capTelephone !== null ? " — " + Math.round(capTelephone) + "°" : ""}
-            </Text>
-          </Pressable>
-        </View>
-      )}
     </EcranBase>
   );
 }

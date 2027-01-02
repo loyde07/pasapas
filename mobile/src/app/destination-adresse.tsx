@@ -156,14 +156,8 @@ export default function DestinationAdresse() {
           <Text style={{ fontSize: 34, fontWeight: "700", color: COULEURS.encre, textAlign: "center" }}>{compris.texte}</Text>
           <Icone nom="volume-up" taille={30} couleur={COULEURS.accent} />
         </Pressable>
-        {compris.autres.length > 0 && (
-          <View style={{ gap: 8 }}>
-            <Text style={{ fontSize: 16, fontWeight: "700", color: COULEURS.gris }}>Ou peut-être</Text>
-            {compris.autres.map((x) => (
-              <LigneChoix key={x} icone="mic" titre={x} choisi={false} onPress={() => verifier(x, [])} onEcouter={() => dire(x)} />
-            ))}
-          </View>
-        )}
+        {/* Les autres façons de comprendre ne sont plus affichées (elles étaient souvent mal écrites).
+            Elles servent seulement en coulisse : si la première ne donne rien, on essaie les autres. */}
       </EcranBase>
     );
   }

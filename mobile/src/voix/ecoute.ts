@@ -55,6 +55,24 @@ export function parler(texte: string): Promise<void> {
   });
 }
 
+// Langue d'écoute : le français de Belgique d'abord (accent, noms de lieux belges).
+// Si le téléphone ne sait pas l'écouter, on se rabat sur le français de France, et on s'en souvient.
+const LANGUE_BELGE = "fr-BE";
+const LANGUE_REPLI = "fr-FR";
+let langueEcoute = LANGUE_BELGE;
+
+function optionsEcoute(lang: string) {
+  return {
+    lang,
+    interimResults: true,
+    // Plusieurs façons de comprendre : utile quand il y a du bruit
+    maxAlternatives: 3,
+    continuous: false,
+    // Modèle prévu pour des recherches courtes (noms de lieux), plutôt que pour des phrases libres
+    androidIntentOptions: { EXTRA_LANGUAGE_MODEL: "web_search" },
+  };
+}
+
 // Une seule écoute à la fois : si on touche un autre micro, le dernier touché gagne.
 let numeroSession = 0;
 let annulerPrecedente: (() => void) | null = null;
@@ -141,6 +159,17 @@ export async function ecouterUneFois(): Promise<ResultatEcoute> {
     );
     abonnements.push(
       module_.addListener("error", (e: any) => {
+        // Le téléphone ne connaît pas le français de Belgique : on recommence avec celui de France.
+        if (
+          (e?.error === "language-not-supported" || e?.error === "language-unavailable") &&
+          langueEcoute !== LANGUE_REPLI
+        ) {
+          langueEcoute = LANGUE_REPLI;
+          try {
+            module_.start(optionsEcoute(langueEcoute));
+            return;
+          } catch {}
+        }
         if (dernier !== "") finir(resultat());
         else finir({ texte: null, autres: [], erreur: e?.error === "no-speech" ? "rien" : "autre" });
       })
@@ -155,15 +184,7 @@ export async function ecouterUneFois(): Promise<ResultatEcoute> {
 
     annulerPrecedente = annuler;
     try {
-      module_.start({
-        lang: "fr-FR",
-        interimResults: true,
-        // Plusieurs façons de comprendre : utile quand il y a du bruit
-        maxAlternatives: 3,
-        continuous: false,
-        // Modèle prévu pour des recherches courtes (noms de lieux), plutôt que pour des phrases libres
-        androidIntentOptions: { EXTRA_LANGUAGE_MODEL: "web_search" },
-      });
+      module_.start(optionsEcoute(langueEcoute));
     } catch {
       finir({ texte: null, autres: [], erreur: "autre" });
     }

@@ -5,7 +5,6 @@ import { adresseParlee, ADRESSE_INCONNUE } from "../api/adresses";
 import { memeNom, nomSimple } from "../api/noms";
 import BoutonMicro from "../composants/BoutonMicro";
 import { Champ, dire, EcranBase, EtatPlein, GrandRond, GrosBouton, Icone, TuileLieu } from "../composants/Ui";
-import { parler } from "../voix/ecoute";
 import { couleursDuLieu, symboleDuLieu } from "../constantes/images";
 import { Lieu, listerLieux } from "../db/lieux";
 import { COULEURS } from "../theme";
@@ -57,8 +56,7 @@ export default function Destination() {
       );
       return;
     }
-    // Aucun lieu enregistré ne correspond : on le dit, puis on cherche une adresse
-    await parler("Ce n'est pas un de vos lieux.");
+    // Aucun lieu enregistré ne correspond : on cherche une adresse (sans le dire, pour ne pas surprendre)
     router.push({
       pathname: "/destination-adresse",
       params: parle ? { q: dit, v: "1", a: autres.join("|") } : { q: dit },
