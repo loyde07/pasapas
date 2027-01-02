@@ -1,0 +1,17 @@
+# Ce qui ne doit PAS entrer dans l'image Docker (et n'est pas envoyé à Docker pour la construire).
+# Même logique que .gitignore : on garde l'image petite et on n'y met jamais de secrets ni de données.
+
+# Les outils installés sur l'ordinateur : l'image les réinstalle elle-même (npm ci)
+node_modules
+
+# Le code traduit en local : l'image le refait elle-même (npm run build)
+dist
+
+# La base de données de test et les secrets : jamais dans l'image
+donnees
+.env
+.env.*
+
+# L'historique Git et les journaux
+.git
+*.log

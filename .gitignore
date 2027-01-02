@@ -1,2 +1,5 @@
 
 Kanban_Mac/
+
+# Base de données du serveur : données personnelles, jamais sur GitHub
+server/donnees/

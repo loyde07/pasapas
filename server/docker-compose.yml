@@ -15,4 +15,11 @@ services:
       - TRUST_PROXY=${TRUST_PROXY:-}
       # Nombre de demandes permises par minute et par appareil
       - LIMITE_MINUTE=${LIMITE_MINUTE:-120}
+    volumes:
+      # La base des sauvegardes est rangée dans un volume : elle survit quand le container est recréé.
+      # (« docker compose down » la garde ; « docker compose down -v » l'efface.)
+      - donnees:/donnees
     restart: unless-stopped
+
+volumes:
+  donnees:

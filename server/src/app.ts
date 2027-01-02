@@ -13,6 +13,8 @@ import express, { type NextFunction, type Request, type Response } from "express
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { creerAmont, ErreurAmont, type Amont, type OptionsAmont } from "./amont.js";
+import type { Base } from "./base.js";
+import { creerRoutesSauvegarde } from "./sauvegarde.js";
 import {
   ErreurDemande,
   lireHeure,
@@ -32,12 +34,15 @@ export type OptionsApp = {
   faireConfianceProxy?: boolean | number;
   // Écrire une ligne par demande (sans la question posée)
   journal?: boolean;
+  // La base des sauvegardes. Sans base, les routes de sauvegarde n'existent pas.
+  base?: Base;
 };
 
 // Durées de conservation des réponses
 const DUREE_TRAJETS_MS = 30 * 1000; // les horaires bougent : court
 const DUREE_ADRESSES_MS = 10 * 60 * 1000; // une rue ne bouge pas : plus long
 const BELGIQUE = "2.5,49.45,6.45,51.55"; // ouest, sud, est, nord
+const SAUVEGARDES_PAR_MINUTE = 20; // une sauvegarde se fait rarement : limite plus stricte que le reste
 
 export function creerApp(options: OptionsApp = {}) {
   const amont = options.amont ?? creerAmont(options.optionsAmont);
@@ -149,6 +154,21 @@ export function creerApp(options: OptionsApp = {}) {
 
     res.json(await amont.obtenir(url, DUREE_ADRESSES_MS));
   });
+
+  // La sauvegarde facultative (envoyer, restaurer, effacer), seulement si une base est fournie.
+  if (options.base) {
+    app.use(
+      "/v1/sauvegardes",
+      rateLimit({
+        windowMs: 60 * 1000,
+        limit: SAUVEGARDES_PAR_MINUTE,
+        standardHeaders: "draft-7",
+        legacyHeaders: false,
+        message: { erreur: "Trop de demandes. Attendez une minute." },
+      })
+    );
+    app.use(creerRoutesSauvegarde(options.base));
+  }
 
   // Adresse inconnue
   app.use((_req, res) => {
