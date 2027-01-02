@@ -1,4 +1,5 @@
-// Réglages : voix (US-103), autorisations et consentement (US-102), revoir le tutoriel (US-101).
+// Réglages : voix (US-103), autorisations et consentement (US-102), revoir le tutoriel (US-101),
+// sauvegarde et restauration des lieux et des proches (US-708).
 import * as Speech from "expo-speech";
 import { speakFr } from "../voix/parole";
 import { router } from "expo-router";
@@ -28,6 +29,12 @@ function dire(texte: string) {
   Speech.stop();
   speakFr(texte, optionsVoix());
 }
+
+// Ce que la voix dit en ouvrant l'écran : le texte habituel, avec la sauvegarde ajoutée avant la présentation.
+const VOIX_REGLAGES = REGLAGES.voix.replace(
+  "Enfin, vous pouvez revoir la présentation.",
+  "Vous pouvez aussi sauvegarder vos lieux et vos proches. Enfin, vous pouvez revoir la présentation."
+);
 
 export default function Parametres() {
   const guideVocal = useGuideVocal();
@@ -85,7 +92,7 @@ export default function Parametres() {
   }
 
   return (
-    <EcranBase phrase={REGLAGES.phrase} voix={REGLAGES.voix} reglages={false}>
+    <EcranBase phrase={REGLAGES.phrase} voix={VOIX_REGLAGES} reglages={false}>
       <Titre icone="record-voice-over" texte="Voix" />
       <Reglage
         icone="volume-up"
@@ -142,6 +149,18 @@ export default function Parametres() {
       {message !== "" && <Text style={{ fontSize: 18, fontWeight: "700", color: COULEURS.encre }}>{message}</Text>}
 
       <GrosBouton haut={72} icone="settings" texte="Réglages du téléphone" ton="contour" confirmer={REGLAGES.reglagesTelephone} onPress={() => Linking.openSettings()} />
+
+      <Titre icone="cloud-upload" texte="Sauvegarde" />
+      <GrosBouton
+        haut={72}
+        icone="backup"
+        texte="Mes lieux et mes proches"
+        ton="accent"
+        confirmer="Si vous touchez encore, vous ouvrez la sauvegarde. Vous pouvez garder une copie de vos lieux et de vos proches, et les retrouver sur un nouveau téléphone."
+        // « as never » : la liste des écrans connus (types d'Expo Router) n'est remise à jour qu'au lancement
+        // de l'appli en mode développement. Cet écran existe bien : src/app/sauvegarde.tsx.
+        onPress={() => router.push("/sauvegarde" as never)}
+      />
 
       <Titre icone="slideshow" texte="Présentation" />
       <GrosBouton
